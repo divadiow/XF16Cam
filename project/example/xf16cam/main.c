@@ -271,6 +271,8 @@ static int xf16cam_camera_acquire(void)
 	if (!g_camera_lock_ready || xf16cam_update_active() ||
 	    OS_MutexLock(&g_camera_lock, OS_WAIT_FOREVER) != OS_OK)
 		return -1;
+	if (xf16cam_update_active())
+		goto out;
 	if (!g_camera_initialized) {
 		if (xf16_board_camera_power_prepare() != 0)
 			goto out;
@@ -280,12 +282,11 @@ static int xf16cam_camera_acquire(void)
 		}
 		g_camera_initialized = 1;
 	}
+	/* Only the first viewer starts a new capture deadline. A reconnect
+	 * while another viewer is stalled is not evidence of a new frame. */
+	if (g_camera_users == 0)
+		g_media_info.last_frame_ms = OS_TicksToMSecs(OS_GetTicks());
 	++g_camera_users;
-	/* Restart the stall clock. last_frame_ms otherwise still holds the
-	 * previous session's final frame, and a client arriving 30 s after
-	 * that was rebooted on the first board poll, before the cold sensor
-	 * re-init above could produce anything. */
-	g_media_info.last_frame_ms = OS_TicksToMSecs(OS_GetTicks());
 	result = 0;
 out:
 	OS_MutexUnlock(&g_camera_lock);
@@ -303,7 +304,7 @@ static void xf16cam_camera_release(void)
 	if (g_camera_users == 0 && g_camera_initialized) {
 		camera_deinit();
 		g_camera_initialized = 0;
-		printf("xf16cam camera: idle; capture memory released\n");
+		printf("xf16cam camera: idle; camera rail reference released\n");
 	}
 	OS_MutexUnlock(&g_camera_lock);
 }
@@ -998,7 +999,8 @@ stopped:
 		xf16cam_audio_release();
 	if (camera_acquired)
 		xf16cam_camera_release();
-	printf("xf16cam client stopped\n");
+	printf("xf16cam client stopped, stack spare=%lu\n",
+	       (unsigned long)OS_ThreadGetStackMinFreeSize(NULL));
 	return 0;
 }
 
@@ -1061,8 +1063,11 @@ static void xf16cam_rtsp_server(int server)
 	while (1) {
 		int client = accept(server, NULL, NULL);
 
-		if (client < 0)
+		if (client < 0) {
+			/* Let the idle task reclaim deleted workers on resource pressure. */
+			OS_MSleep(50);
 			continue;
+		}
 		if (xf16cam_update_active()) {
 			closesocket(client);
 			continue;
@@ -1108,7 +1113,6 @@ static void __attribute__((noreturn)) xf16cam_idle(void)
 
 int main(void)
 {
-	xf16cam_board_check_previous_crash();
 	int board_ready;
 	int camera_ready;
 	int rtsp_server = -1;
@@ -1121,8 +1125,7 @@ int main(void)
 	if (xf16cam_config_init() != 0)
 		printf("xf16cam config: persistence unavailable\n");
 
-	/* Probe once so management can report the sensor, then release the rail and
-	 * capture arena after services start. Stream clients reacquire both. */
+	/* Keep the detected identity after releasing the boot probe rail reference. */
 	camera_ready = xf16cam_camera_manager_init() == 0;
 	if (!camera_ready) {
 		printf("xf16cam camera unavailable; continuing with management services\n");

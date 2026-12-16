@@ -507,11 +507,11 @@ static void xf16cam_http_page(int fd)
 	                  "<b>HTTP stack spare</b><span>%lu bytes</span>"
 	                  "<b>Audio stack spare</b><span>%lu bytes</span>"
 	                  "<b>Board stack spare</b><span>%lu bytes</span>"
-					  "<b>Crash task name</b><span>%s</span></div></section>",
+					  "<b>Minimum free heap</b><span>%lu bytes</span></div></section>",
 	                  (unsigned long)OS_ThreadGetStackMinFreeSize(&g_http_thread),
 	                  (unsigned long)xf16cam_audio_stack_min_free(),
 	                  (unsigned long)xf16cam_board_stack_min_free(),
-					  xf16cam_board_get_crash_task_name());
+					  (unsigned long)sram_minimum_ever_free_heap_size());
 	xf16cam_http_send_all(fd, dynamic, length);
 	xf16cam_http_runtime(fd, dynamic, sizeof(dynamic));
 
@@ -696,7 +696,7 @@ static void xf16cam_http_system_json(int fd)
 	                  "{\"ver\":\"" XF16CAM_VERSION "\",\"mode\":\"%s\",\"ip\":\"%s\","
 	                  "\"host\":\"%s\","
 	                  "\"mac\":\"%02X%02X%02X%02X%02X%02X\",\"up\":%lu,"
-	                  "\"boot\":\"%s\",\"temp\":%s,\"heap\":%lu,",
+	                  "\"boot\":\"%s\",\"temp\":%s,\"heap\":%lu,\"heap_min\":%lu,",
 	                  xf16cam_net_mode() == XF16CAM_WIFI_STA ? "sta" : "ap",
 	                  xf16cam_net_ip(), xf16cam_net_hostname(),
 	                  sysinfo->mac_addr[0], sysinfo->mac_addr[1],
@@ -704,7 +704,8 @@ static void xf16cam_http_system_json(int fd)
 	                  sysinfo->mac_addr[4], sysinfo->mac_addr[5],
 	                  (unsigned long)uptime, xf16cam_http_boot_reason(),
 	                  temperature_text,
-	                  (unsigned long)sram_free_heap_size()));
+	                  (unsigned long)sram_free_heap_size(),
+	                  (unsigned long)sram_minimum_ever_free_heap_size()));
 
 	xf16cam_http_system_chunk(fd, body, sizeof(body),
 	                  XF16CAM_XIP_FORMAT(body, sizeof(body),
@@ -1005,7 +1006,7 @@ static int xf16cam_http_ota(int fd, char *body, int body_length, int content_len
 fail:
 	ota_push_stop();
 	/* Feeding alone cannot re-enable the watchdog after HAL_WDG_Stop(). */
-	HAL_WDG_Start();
+	xf16cam_board_resume_watchdog();
 	xf16cam_update_end();
 	XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "OTA verification failed; the current firmware is unchanged.");
 	return XF16CAM_HTTP_KEEP_RUNNING;

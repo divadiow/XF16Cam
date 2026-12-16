@@ -164,7 +164,6 @@ printf '%s\n' \
   '__CONFIG_HOSC_TYPE ?= 40' > .config
 chmod +x tools/mkimage
 bash tests/xf16cam/run_host_tests.sh
-patch -p1 < patches/os_thread.c.patch
 make -C project/example/xf16cam/gcc PRJ_EXTRA_SYMBOLS=-DNO_PTZ \
   CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" \
   image

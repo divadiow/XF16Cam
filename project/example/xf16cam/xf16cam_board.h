@@ -24,8 +24,7 @@ int xf16cam_board_adc_acquire(void);
 void xf16cam_board_adc_release(void);
 uint32_t xf16cam_board_stack_min_free(void);
 
-void xf16cam_board_init_hardware_watchdog(void);
+int xf16cam_board_init_hardware_watchdog(void);
+void xf16cam_board_resume_watchdog(void);
 void xf16cam_board_wdg_task(void *pvParameters);
-void xf16cam_board_check_previous_crash(void);
-const char *xf16cam_board_get_crash_task_name(void);
 #endif
