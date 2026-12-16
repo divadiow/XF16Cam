@@ -4,7 +4,7 @@
 [Flashing guide](../../../docs/flashing.md)
 
 This standalone application turns the XF16/XR872ET-family camera JPEG path into
-browser MJPEG or a single-client RTSP stream without PSRAM.
+browser MJPEG or RTSP for up to three viewers without PSRAM.
 
 - First boot starts the open setup AP `XF16CAM` at `192.168.4.1`.
 - The setup AP is intentionally unauthenticated; anyone in radio range can
@@ -41,10 +41,10 @@ browser MJPEG or a single-client RTSP stream without PSRAM.
   analogue settling period, preserving the media clock before live samples.
 - Browser MJPEG reconnects after a transient failure, and transmit-only MJPEG
   and PCMU workers detect a closed browser without waiting for TCP retries.
-- PA15 short-press switches Web/RTSP mode; PA20 held for three seconds restores
-  the open setup AP. PA21 blinks during startup and stays on when services are ready
-  in case of NO_PTZ. PB20 blinks during startup and will be turned off when services
-  are ready in case of PTZ version, because it is a white luming LED.
+- On the A9, press PA15 to change video mode. Hold PA20 for three seconds
+  to restore the setup AP. PA21 stays lit once services start.
+- On the J11, PB19 restores the setup AP. PB20 is a white lamp and turns
+  off after startup. There is no mode button or hibernation option.
 - An optional one-bit SD card can be mounted, inspected, and safely ejected from
   the web page. Camera and storage share the PA23 rail through reference-counted
   ownership; the page reports total/free space and can explicitly format FAT32.
@@ -142,10 +142,10 @@ configuration. Both inputs are active-low and use internal pull-ups.
 ## Linux build
 
 The GitHub Actions workflow builds with Arm GNU Toolchain 8-2019-q3 on
-Ubuntu 22.04. Each run uploads an `xf16cam-xr872` artifact containing:
+Ubuntu 22.04. Each run uploads an `xf16cam-<variant>-xr872` artifact containing:
 
-- `xf16cam-xr872-v<version>.img`: the complete image for serial flashing
-- `xf16cam-xr872-v<version>-ota.img`: compressed image for the web updater
+- `xf16cam-<variant>-xr872-v<version>.img`: the complete image for serial flashing
+- `xf16cam-<variant>-xr872-v<version>-ota.img`: compressed image for the web updater
 - `SHA256SUMS`: image checksum
 - `size.txt`: linked application memory usage
 - `sections.txt`: per-section linked memory usage
@@ -153,17 +153,22 @@ Ubuntu 22.04. Each run uploads an `xf16cam-xr872` artifact containing:
 - `xf16cam.map.gz`: compressed linker map for placement and growth analysis
 - `image-budget.txt`: app, XIP, OTA, and reserved-tail usage/headroom
 
-For a local Linux build with `arm-none-eabi-gcc` on `PATH`:
+For a fixed A9, start in a clean checkout with Arm GCC on PATH. Run the
+host tests with a native C compiler that supports ASan and UBSan. These
+checks add no code to the camera. Use separate clean trees for other
+variants because make can reuse objects built with different flags.
 
 ```sh
 printf '%s\n' \
   '__CONFIG_CHIP_TYPE ?= xr872' \
   '__CONFIG_HOSC_TYPE ?= 40' > .config
 chmod +x tools/mkimage
-make -C project/example/xf16cam/gcc \
+bash tests/xf16cam/run_host_tests.sh
+patch -p1 < patches/os_thread.c.patch
+make -C project/example/xf16cam/gcc PRJ_EXTRA_SYMBOLS=-DNO_PTZ \
   CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" \
   image
-make -C project/example/xf16cam/gcc \
+make -C project/example/xf16cam/gcc PRJ_EXTRA_SYMBOLS=-DNO_PTZ \
   CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" image_xz
 ```
 

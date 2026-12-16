@@ -22,20 +22,20 @@ loads the programmer.
 
 ## 2. Choose the correct image
 
-A successful GitHub Actions artifact contains two similarly named firmware
-images:
+For the fixed A9, choose **no_ptz** from the [build matrix](../README.md#which-build-do-i-need).
+Each artifact contains two images. Check the board name before every update.
 
 | File | Use |
 | --- | --- |
-| `xf16cam-xr872-v<version>.img` | Complete image for the first serial flash or UART recovery |
-| `xf16cam-xr872-v<version>-ota.img` | Compressed update accepted by an already-running XF16Cam web console |
+| `xf16cam-no_ptz-xr872-v<version>.img` | Complete image for the first serial flash or UART recovery |
+| `xf16cam-no_ptz-xr872-v<version>-ota.img` | Compressed update accepted by an already-running XF16Cam web console |
 
 Do not upload the complete serial image through the web updater. Do not write
 the compressed OTA file at flash offset zero.
 
 Until tagged releases are available, select a successful run from the
 [XF16Cam build workflow](https://github.com/divadiow/XF16Cam/actions/workflows/build-xf16cam.yml)
-and download its `xf16cam-xr872-...` artifact. GitHub may require sign-in and
+and download its `xf16cam-no_ptz-xr872-...` artifact. GitHub may require sign-in and
 retains these artifacts for 14 days. `SHA256SUMS` in the artifact lets you check
 that the download is intact.
 
@@ -82,7 +82,7 @@ Download [BK7231 GUI Flash Tool](https://github.com/openshwprojects/BK7231GUIFla
 For the first installation:
 
 1. Extract the XF16Cam workflow artifact and identify the complete
-   `xf16cam-xr872-v<version>.img` file. Do not use the `-ota.img` file.
+   `xf16cam-no_ptz-xr872-v<version>.img` file. Do not use the `-ota.img` file.
 2. Close every terminal using the camera's port. In Easy Flasher, select
    platform `XR872`, the camera's COM port, and 115200 baud.
 3. Drag the complete `.img` onto the Easy Flasher window. Alternatively, enable

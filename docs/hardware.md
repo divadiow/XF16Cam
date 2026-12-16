@@ -132,7 +132,9 @@ audio, storage, and diagnostics still start.
 
 The [sensor-module research thread](https://www.elektroda.com/rtvforum/topic4121965.html)
 collects ribbon markings, photographs, and boot-log IDs for many of these parts.
-XF16Cam does not currently implement PTZ motors or IR-illuminator control.
+The J11 build drives motors on PB2 through PB7 and PB14/15. It uses PB20
+for white light, PA22 for IR and PB19 for setup. Confirm SiP flash routing
+before trying that build. The external flash on the A9 uses PB2 through PB7.
 
 ## Storage and microphone
 

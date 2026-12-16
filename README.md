@@ -2,10 +2,26 @@
 
 [![Build XF16Cam](https://github.com/divadiow/XF16Cam/actions/workflows/build-xf16cam.yml/badge.svg)](https://github.com/divadiow/XF16Cam/actions/workflows/build-xf16cam.yml)
 
-XF16Cam is compact, local network-camera firmware for the 1 MiB-flash A9
-camera built around the XF16/XR872ET-family platform. It replaces the factory
-cloud application with a responsive web console, browser video or RTSP,
-microphone audio, Wi-Fi setup, and web OTA - all without PSRAM.
+XF16Cam runs on the original **1 MiB XF16 A9**. Watch in a browser or use
+RTSP with VLC, FFmpeg or a recorder. The camera works on your LAN without a
+cloud account, PSRAM or an SD card.
+
+## Which build do I need?
+
+Download the artifact for your board from a successful [Actions run](https://github.com/divadiow/XF16Cam/actions/workflows/build-xf16cam.yml).
+Use the full `.img` for UART and the smaller `-ota.img` for web updates.
+
+| Artifact variant | Board | When to use it |
+| --- | --- | --- |
+| **`no_ptz`** | **Original fixed A9** | Everyday use. Start here for a 1 MiB A9. |
+| `no_ptz_netlog` | Fixed A9 | Troubleshooting without a serial cable |
+| `ptz` | J11 motorised board | Motor and IR controls. Requires matching flash wiring. |
+| `ptz_netlog` | J11 motorised board | J11 with network logging |
+
+**Never install a PTZ image on a fixed A9.** The motor driver uses pins that
+the A9 needs for its flash. The updater cannot tell these boards apart.
+The logging builds broadcast console output on UDP port 5514 and expose
+`/api/log`. Use them only on a private test network.
 
 <table>
   <tr>
@@ -18,30 +34,10 @@ microphone audio, Wi-Fi setup, and web OTA - all without PSRAM.
   </tr>
 </table>
 
-The firmware is a standalone application over the XRADIO Skylark SDK. It does
-not require an app or an Internet service: after flashing, the camera can stay
-entirely on your own network.
-
-## What works
-
-- Browser MJPEG with optional live microphone audio, or single-client RTSP with
-  RTP/JPEG and PCMU audio. The two video modes are selected exclusively to fit
-  the available SRAM.
-- A mobile-friendly web console with Live, Network, Storage, and System pages.
-- Open setup AP, nearby-network scan, STA credentials stored in flash, and
-  automatic fallback to the setup AP after a failed connection.
-- Web OTA with streamed writes and image verification, plus an application-level
-  UART recovery command retained whenever XF16Cam boots.
-- Automatic camera-sensor probing, QVGA output, and native VGA where the sensor
-  and driver support it. Boot continues normally when no sensor is fitted.
-- Optional SD-card check, capacity/free-space display, FAT32 format, and safe
-  eject.
-- Device diagnostics including firmware version, uptime, reset cause, eFuse
-  MAC, JEDEC flash identity/capacity, heap and stack headroom, frame statistics,
-  XF16 temperature, and an approximate battery-voltage reading.
-- Demand-driven camera, SD, and analogue-microphone resources, plus experimental
-  manual hibernation with PA20 configured as its wake source; wake validation
-  with healthy battery hardware is still pending.
+Choose browser video for a live picture and microphone audio in the web
+interface. Choose RTSP for a player or recorder. Changing mode reboots the
+camera. Up to three viewers can connect in the selected mode. They share one
+JPEG buffer, so a slow connection can reduce the frame rate for everyone.
 
 ## Is this your A9?
 
@@ -78,7 +74,7 @@ and more identification detail.
 
 1. Open the camera and confirm the XF16 marking and 1 MiB board layout above.
 2. Follow the [serial flashing guide](docs/flashing.md) to make a full factory
-   backup and write the **complete** `xf16cam-xr872-v<version>.img` with
+   backup and write the **complete** `xf16cam-no_ptz-xr872-v<version>.img` with
    [Easy Flasher](https://github.com/openshwprojects/BK7231GUIFlashTool/releases/latest)
    in `XR872` mode. On these boards, the flashing UART is routed through the
    micro-USB connector's D- and D+ contacts; it is not a USB data interface.
@@ -101,7 +97,7 @@ are available from successful [GitHub Actions builds](https://github.com/divadio
 Workflow artifacts are retained for 14 days. The [developer notes](project/example/xf16cam/readme.md)
 also cover a reproducible Linux build.
 
-## Buttons and LEDs
+## A9 buttons and LEDs
 
 | Control | XF16Cam function |
 | --- | --- |
@@ -115,9 +111,8 @@ remains the physical wake control after manual hibernation.
 
 ## Supported camera sensors
 
-Sensor selection is automatic. Every driver uses the same compact probe,
-register-table, and CSI-profile path, making future sensor additions cheap in
-both code and SRAM.
+The camera probes the sensor at startup. Check the System tab or the UART
+boot log to see which driver it selected.
 
 | Validation status | Sensors |
 | --- | --- |
@@ -133,12 +128,12 @@ per-sensor resolution support.
 
 ## Current limitations
 
-- XF16Cam targets the **1 MiB XF16 A9 board only**. It is not an image for every
-  A9-shaped camera or for catalogue XR872AT modules.
+- The fixed A9 is the reference board. J11 builds are cross-compiled here.
+  We still need hardware reports for the motors and IR controls.
 - The setup AP, HTTP console, RTSP stream, configuration, and OTA endpoint have
   no authentication or TLS. Use this research firmware only on a trusted local
   network; anyone who can reach it can view, configure, or update it.
-- Video is single-client. Browser MJPEG and RTSP cannot run simultaneously, and
+- Browser MJPEG and RTSP cannot run simultaneously, and
   the RTSP server supports interleaved TCP transport only.
 - SD-card management works, but still-photo and video recording are not yet
   implemented.
