@@ -72,7 +72,8 @@ static void xf16_camera_ctrl_prehold_low(void);
 static int xf16_board_camera_power_prepare(void);
 static void xf16_board_camera_power_down(void);
 
-static uint8_t *gmemaddr;
+/* Keep one contiguous DMA arena across camera power cycles. */
+static uint8_t g_capture_arena[JPEG_SRAM_SIZE] __attribute__((aligned(4)));
 static CAMERA_Mgmt mem_mgmt;
 static OS_Mutex_t g_camera_lock;
 static int g_camera_lock_ready;
@@ -183,14 +184,9 @@ static int camera_mem_create(CAMERA_JpegCfg *jpeg_cfg, CAMERA_Mgmt *mgmt)
 	uint32_t i;
 	(void)jpeg_cfg;
 
-	addr = (uint8_t *)malloc(JPEG_SRAM_SIZE);
-	if (!addr) {
-		printf("malloc fail\n");
-		return -1;
-	}
-	memset(addr, 0, JPEG_SRAM_SIZE);
+	addr = g_capture_arena;
 	end_addr = addr + JPEG_SRAM_SIZE;
-	printf("malloc addr: %p -> %p\n", addr, end_addr);
+	printf("capture arena: %p -> %p\n", addr, end_addr);
 
 	/* Online JPEG mode does not consume a YUV framebuffer. Still capture keeps
 	 * this single buffer immutable until the next capture call; both transports
@@ -205,31 +201,19 @@ static int camera_mem_create(CAMERA_JpegCfg *jpeg_cfg, CAMERA_Mgmt *mgmt)
 		cursor = mgmt->jpeg_buf[i].addr + JPEG_BUFF_SIZE;
 		if (cursor > end_addr) {
 			printf("jpeg buffer %lu exceeds capture arena\n", (unsigned long)i);
-			free(addr);
 			return -1;
 		}
 	}
 	printf("xf16cam buffers: count=%u bytes_each=%u arena=%u\n",
 	       JPEG_BUFFER_COUNT, JPEG_BUFF_SIZE, JPEG_SRAM_SIZE);
 
-	gmemaddr = addr;
 	return 0;
-}
-
-__xip_text
-static void camera_mem_destroy(void)
-{
-	if (gmemaddr) {
-		free(gmemaddr);
-		gmemaddr = NULL;
-	}
 }
 
 __xip_text
 static void camera_deinit(void)
 {
 	HAL_CAMERA_DeInit();
-	camera_mem_destroy();
 	xf16_board_camera_power_down();
 }
 
@@ -252,7 +236,7 @@ static int camera_init(void)
 	if (xf16cam_sensor_configure_camera(camera_cfg.jpeg_cfg.width,
 	                                  camera_cfg.jpeg_cfg.height) != 0) {
 		printf("xf16cam camera: geometry configuration failed\n");
-		/* The caller owns the capture arena and shared rail on every init
+		/* The caller owns the shared rail on every init
 		 * failure; only unwind the successfully created camera instance here. */
 		HAL_CAMERA_DeInit();
 		return -1;
@@ -272,7 +256,6 @@ static int xf16cam_camera_manager_init(void)
 	if (xf16_board_camera_power_prepare() != 0)
 		return -1;
 	if (camera_init() != 0) {
-		camera_mem_destroy();
 		xf16_board_camera_power_down();
 		return -1;
 	}
@@ -292,7 +275,6 @@ static int xf16cam_camera_acquire(void)
 		if (xf16_board_camera_power_prepare() != 0)
 			goto out;
 		if (camera_init() != 0) {
-			camera_mem_destroy();
 			xf16_board_camera_power_down();
 			goto out;
 		}
