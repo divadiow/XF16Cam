@@ -1004,6 +1004,8 @@ static int xf16cam_http_ota(int fd, char *body, int body_length, int content_len
 
 fail:
 	ota_push_stop();
+	/* Feeding alone cannot re-enable the watchdog after HAL_WDG_Stop(). */
+	HAL_WDG_Start();
 	xf16cam_update_end();
 	XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "OTA verification failed; the current firmware is unchanged.");
 	return XF16CAM_HTTP_KEEP_RUNNING;
