@@ -93,8 +93,27 @@ static void test_case_insensitive_headers(void)
 	assert(xf16cam_rtsp_header_value("broken", "CSeq", &value, &length) == -1);
 }
 
+static void test_every_request_split(void)
+{
+	static const char message[] =
+		"SET_PARAMETER * RTSP/1.0\r\nCSeq: 8\r\nContent-Length: 4\r\n\r\nping";
+	const size_t length = sizeof(message) - 1U;
+	XF16CamRtspParser parser;
+	const char *request;
+
+	for (size_t i = 0; i < length; ++i) {
+		xf16cam_rtsp_parser_init(&parser);
+		feed(&parser, message, i);
+		assert(xf16cam_rtsp_parser_next(&parser, &request) == 0);
+		feed(&parser, message + i, length - i);
+		expect_request(&parser, message);
+		assert(xf16cam_rtsp_parser_writable(&parser) == XF16CAM_RTSP_INPUT_CAPACITY);
+	}
+}
+
 int main(void)
 {
+	test_every_request_split();
 	test_split_and_coalesced();
 	test_body_and_interleaved_rtcp();
 	test_rejects_malformed_lengths();

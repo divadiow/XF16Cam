@@ -13,12 +13,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  host-tests:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run self-tests with AddressSanitizer and UndefinedBehaviorSanitizer
+        run: bash tests/xf16cam/run_host_tests.sh
+
   build:
+    needs: host-tests
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     strategy:
       matrix:
-        build_variant: [ptz, no_ptz, ptz_netlog]
+        build_variant: [no_ptz, ptz, no_ptz_netlog, ptz_netlog]
     env:
       BUILD_VARIANT: ${{ matrix.build_variant }}
       # _netlog adds XF16CAM_NETLOG, the UDP console mirror.
@@ -27,16 +35,6 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
-
-      - name: Test RTSP request parser
-        shell: bash
-        run: |
-          cc -std=c11 -Wall -Wextra -Werror \
-            -Iinclude -Iproject/example/xf16cam \
-            tests/xf16cam/test_rtsp_parser.c \
-            project/example/xf16cam/xf16cam_rtsp_parser.c \
-            -o /tmp/xf16cam-rtsp-parser-test
-          /tmp/xf16cam-rtsp-parser-test
 
       - name: Install Arm GNU Toolchain
         uses: carlosperate/arm-none-eabi-gcc-action@v1
