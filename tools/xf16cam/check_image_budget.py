@@ -3,11 +3,13 @@
 
 import argparse
 import json
+import lzma
 import re
 import sys
 from pathlib import Path
 
 
+SECTION_HEADER = 64  # XR872 AWIH header at the start of each packed section
 SIZE_RE = re.compile(r"^(\d+)([KkMm]?)$")
 
 
@@ -91,7 +93,7 @@ def main():
 		if not artifact.is_file():
 			failures.append("missing artifact {}".format(artifact))
 			continue
-		used = artifact.stat().st_size
+		used = SECTION_HEADER + artifact.stat().st_size
 		print(usage_line(filename, used, limit))
 		if used > limit:
 			failures.append("{} exceeds its partition by {:,} bytes".format(
@@ -146,13 +148,34 @@ def main():
 	}
 	for filename, limit in packaged_limits.items():
 		artifact = args.image_dir / filename
-		if artifact.is_file():
+		if not artifact.is_file():
+			failures.append("missing artifact {}".format(artifact))
+		else:
 			used = artifact.stat().st_size
 			print("{:<20} {:>9,} bytes packaged".format(filename, used))
 			if used > limit:
 				failures.append("{} exceeds its packaged-image limit by {:,} bytes".format(
 					filename, used - limit
 				))
+
+	if not failures:
+		primary = (args.image_dir / "xr_system.img").read_bytes()
+		ota = (args.image_dir / "xr_system_img_xz.img").read_bytes()
+		payload = ota_payload.read_bytes()
+		for offset, name in sections:
+			if primary[offset:offset + 4] != b"AWIH" or not primary.startswith(
+					(args.image_dir / name).read_bytes(), offset + SECTION_HEADER):
+				failures.append("packaged section differs from {}".format(name))
+		if ota[:4] != b"AWIH" or not ota.startswith(payload, SECTION_HEADER):
+			failures.append("OTA package does not contain image.xz")
+		if xz_limit - len(ota) < ota_reserve:
+			failures.append("packaged OTA image violates the OTA reserve")
+		try:
+			app_start = dict((name, offset) for offset, name in sections)["app.bin"]
+			if lzma.decompress(payload) != primary[app_start:]:
+				failures.append("OTA decompressed bytes differ from serial image")
+		except (lzma.LZMAError, KeyError) as error:
+			failures.append("invalid OTA or application layout: {}".format(error))
 
 	if failures:
 		for failure in failures:

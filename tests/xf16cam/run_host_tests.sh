@@ -9,3 +9,4 @@ trap 'rm -rf "$out"' EXIT
     -Iinclude -I"$app" tests/xf16cam/test_rtsp_parser.c \
     "$app/xf16cam_rtsp_parser.c" -o "$out/test_rtsp"
 "$out/test_rtsp"
+python3 tests/xf16cam/test_image_budget.py

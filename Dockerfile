@@ -4,7 +4,7 @@ FROM ubuntu:22.04
 
 ARG ARM_GCC_VERSION=8-2019q3
 ARG ARM_GCC_URL=https://armkeil.blob.core.windows.net/developer/Files/downloads/gnu-rm/8-2019q3/RC1.1/gcc-arm-none-eabi-8-2019-q3-update-linux.tar.bz2
-ARG BUILD_VARIANT=ptz
+ARG BUILD_VARIANT=no_ptz
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -42,10 +42,11 @@ RUN printf '%s\n' \
     && chmod +x tools/mkimage
 
 # Apply os_thread.c.patch
-RUN patch -p1 < patches/os_thread.c.patch
+RUN sed -i 's/\r$//' src/kernel/os/FreeRTOS/os_thread.c patches/os_thread.c.patch && \
+    patch -p1 < patches/os_thread.c.patch
 
 # Build flash and OTA images. Pass BUILD_VARIANT=no_ptz for the fixed-camera
-# board; the default PTZ build leaves NO_PTZ undefined. A _netlog suffix adds
+# board; the PTZ build leaves NO_PTZ undefined. A _netlog suffix adds
 # XF16CAM_NETLOG, the UDP console mirror (see xf16cam_log.c).
 RUN variant="$BUILD_VARIANT"; symbols=""; \
     case "$variant" in \
@@ -82,7 +83,7 @@ RUN mkdir -p dist \
     && python3 tools/xf16cam/check_image_budget.py \
     --config project/example/xf16cam/image/xr872/image_auto_cal.cfg \
     --image-dir project/example/xf16cam/image/xr872 \
-    | tee dist/image-budget.txt
+    > dist/image-budget.txt && cat dist/image-budget.txt
 
 # Package flash image
 RUN version="$(sed -n 's/^#define XF16CAM_VERSION "\([^"]*\)"/\1/p' \
