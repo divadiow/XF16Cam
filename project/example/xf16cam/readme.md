@@ -139,6 +139,29 @@ for serial recovery and reflashing.
 The button pins and roles were recovered from the factory application's board
 configuration. Both inputs are active-low and use internal pull-ups.
 
+## Testing a camera
+
+Run these commands from the repository root. Replace the example address
+with the one shown on the serial console. The camera must be in RTSP mode.
+Close VLC and other viewers before testing.
+
+```sh
+python3 tools/xf16cam/check_rtsp.py 192.168.4.1 --audio --frames 30
+python3 tools/xf16cam/check_rtsp.py 192.168.4.1 --cycles 1000 --frames 1
+```
+
+The first command checks for JPEG frame markers and PCMU packets. It does
+not judge the picture or microphone quality. The second closes the socket
+without sending TEARDOWN, as a player might when you close its window.
+Every 25 connections the script checks that clients drain and capture errors
+stay flat. It also reports free heap and the minimum since boot. No audio or
+video is written to disk.
+
+If a run stops, keep the UART log and check `/api/system` for the boot reason
+and uptime. A watchdog reset during testing is a failure even if the next
+connection succeeds. Repeat with the SD card mounted and ejected to cover
+both states of the shared camera rail.
+
 ## Linux build
 
 The GitHub Actions workflow builds with Arm GNU Toolchain 8-2019-q3 on
