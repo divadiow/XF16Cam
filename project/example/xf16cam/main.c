@@ -50,7 +50,9 @@
 #define XF16CAM_RTP_AUDIO_SSRC   (0x58463137UL)
 #define XF16CAM_RTSP_HANDSHAKE_MS (10000U)
 #define XF16CAM_RTSP_IO_TIMEOUT_MS (2000)
-#define XF16CAM_RTSP_CLIENT_STACK (3 * 1024)
+/* The parser stays on the stack while DESCRIBE formats SDP and replies.
+ * 3 KiB overflowed on a GC0329 A9 during repeated RTSP reconnects. */
+#define XF16CAM_RTSP_CLIENT_STACK (5 * 1024)
 
 _Static_assert(JPEG_SRAM_SIZE >= JPEG_BUFFER_COUNT *
 	       (JPEG_BUFF_SIZE + CAMERA_JPEG_HEADER_LEN + 1023U),
