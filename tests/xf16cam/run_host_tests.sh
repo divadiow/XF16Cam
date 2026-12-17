@@ -13,6 +13,14 @@ trap 'rm -rf "$out"' EXIT
     -fsanitize=address,undefined -fno-sanitize-recover=all \
     -I"$app" tests/xf16cam/test_audio_ring.c -o "$out/test_audio"
 "$out/test_audio"
+# The XR872 ioctl ABI passes a pointer in a 32-bit argument. The host
+# stub checks commands only and never dereferences that argument.
+"${CC:-cc}" -std=c11 -Wall -Werror -O1 -g -fno-omit-frame-pointer \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -Wno-pointer-to-int-cast -D__CONFIG_CHIP_ARCH_VER=2 -D__CONFIG_CHIP_XR872 \
+    -Iinclude -Iinclude/driver/cmsis -I"$app" -I"$app/gcc" tests/xf16cam/test_sensor.c \
+    "$app/xf16cam_sensor_tables.c" -o "$out/test_sensor"
+"$out/test_sensor"
 python3 tests/xf16cam/test_image_budget.py
 PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_mjpeg.py
 PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_soak_report.py

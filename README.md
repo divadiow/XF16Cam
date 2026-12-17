@@ -117,7 +117,7 @@ boot log to see which driver it selected.
 | Validation status | Sensors |
 | --- | --- |
 | Hardware-tested on the XF16 A9 | GC0328, GC0329, GC0309, GC0310, GC0311, GC0312, HI704, SP0A19, SP0A20, SP0828 |
-| Included; matching A9 hardware still needed | GC0308, OV7690, SP0A39 |
+| Included; matching A9 hardware still needed | GC0308, OV7670, OV7690, SP0A39 |
 
 SP0A39 has additionally been community-tested on a different XF16 PTZ camera,
 but not yet on the target A9 board; that report covers sensor video, not PTZ or

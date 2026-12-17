@@ -1,0 +1,110 @@
+/* Exercise the real sensor descriptors and table writer with no hardware. */
+#include <assert.h>
+#include <string.h>
+#include "driver/component/csi_camera/camera.h"
+#include "kernel/os/os.h"
+#include "xf16cam_sensor.h"
+
+static CSI_T mock_csi;
+static unsigned elapsed, writes, reads, scaled;
+static uint8_t version, regs[256];
+static int fail_reset;
+
+#undef CSI
+#define CSI (&mock_csi)
+#define OS_MSleep(ms) (elapsed += (ms))
+#include "xf16cam_sensor.c"
+
+void HAL_GPIO_Init(GPIO_Port port, GPIO_Pin pin, const GPIO_InitParam *param)
+{
+	(void)port; (void)pin; (void)param;
+}
+
+void HAL_GPIO_DeInit(GPIO_Port port, GPIO_Pin pin)
+{
+	(void)port; (void)pin;
+}
+
+void HAL_GPIO_WritePin(GPIO_Port port, GPIO_Pin pin, GPIO_PinState state)
+{
+	(void)port; (void)pin; (void)state;
+}
+
+HAL_Status HAL_I2C_Init(I2C_ID bus, const I2C_InitParam *param)
+{
+	assert(bus == I2C0_ID && param->clockFreq == 100000);
+	return HAL_OK;
+}
+
+HAL_Status HAL_I2C_DeInit(I2C_ID bus)
+{
+	assert(bus == I2C0_ID);
+	return HAL_OK;
+}
+
+int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, uint8_t *value)
+{
+	assert(bus == I2C0_ID);
+	if (addr != 0x21 || (reg != 0x0a && reg != 0x0b))
+		return 0;
+	*value = reg == 0x0a ? 0x76 : version;
+	reads |= reg == 0x0a ? 1 : 2;
+	return 1;
+}
+
+int32_t HAL_I2C_SCCB_Master_Transmit_IT(I2C_ID bus, uint8_t addr, uint8_t reg, uint8_t *value)
+{
+	assert(bus == I2C0_ID);
+	if (addr != 0x21 || version == 0x72) {
+		/* Other probes may select banks, but must not reset an unknown OV. */
+		assert(addr != 0x21 || reg != 0x12);
+		return 0;
+	}
+	assert(reads == 3);
+	if (!writes) {
+		assert(reg == 0x12 && *value == 0x80);
+		elapsed = 0;
+	} else if (writes == 1 && version == 0x73 && !fail_reset) {
+		assert(elapsed >= 50);
+	}
+	++writes;
+	regs[reg] = *value;
+	return !fail_reset;
+}
+
+int HAL_CAMERA_IoCtl(CAMERA_IoctrlCmd cmd, uint32_t arg)
+{
+	if (cmd == CAMERA_SET_JPEG_SCALE)
+		scaled = arg;
+	return 0;
+}
+
+static HAL_Status probe(uint8_t revision)
+{
+	SENSOR_ConfigParam cfg = {0};
+	version = revision;
+	reads = writes = scaled = 0;
+	memset(regs, 0xff, sizeof(regs));
+	return xf16cam_sensor_init(&cfg);
+}
+
+int main(void)
+{
+	assert(probe(0x73) == HAL_OK);
+	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
+	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
+	assert(regs[0x12] == 0 && !(regs[0x3a] & 8) && !(regs[0x3d] & 2));
+	assert(regs[0x0c] == 0 && regs[0x3e] == 0);
+	assert(xf16cam_sensor_supports_vga());
+	assert(!xf16cam_sensor_configure_camera(320, 240) && scaled == 1);
+	assert(xf16cam_sensor_width() == 320 && xf16cam_sensor_height() == 240);
+	assert(probe(0x73) == HAL_OK);
+	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
+	assert(xf16cam_sensor_width() == 640 && xf16cam_sensor_height() == 480);
+	assert(probe(0x91) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7690"));
+	assert(probe(0x72) == HAL_ERROR && !xf16cam_sensor_available());
+	fail_reset = 1;
+	assert(probe(0x73) == HAL_ERROR && !xf16cam_sensor_available());
+	assert(writes == XF16CAM_SENSOR_WRITE_ATTEMPTS);
+	return 0;
+}

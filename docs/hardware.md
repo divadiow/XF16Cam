@@ -124,11 +124,19 @@ audio, storage, and diagnostics still start.
 | GC0311 | `bb` | 320 × 240 / 640 × 480 | XF16 A9 hardware-tested |
 | GC0312 | `b3:10` | 320 × 240 / 640 × 480 | XF16 A9 hardware-tested |
 | HI704 | `96` | 320 × 240 / 640 × 480 | XF16 A9 hardware-tested; rising PCLK |
+| OV7670 | `76:73` | 320 × 240 / 640 × 480 | Driver included, awaiting hardware test |
 | OV7690 | `76:91` | 320 × 240 / 640 × 480 | Driver included; hardware needed |
 | SP0A19 | `a6` | 320 × 240 / 640 × 480 | XF16 A9 hardware-tested |
 | SP0A20 | `2b` | 320 × 240 / 640 × 480 | XF16 A9 hardware-tested |
 | SP0A39 | `0a:39` | 320 × 240 / 640 × 480 | Video community-tested on XF16 PTZ; A9 test pending |
 | SP0828 | `0c` | 240 × 320 portrait | XF16 A9 hardware-tested |
+
+The OV7670 profile expects a direct parallel sensor on a compatible XF16
+board. Check the ribbon pinout and supply rails before trying a replacement.
+A separate FIFO module needs a different interface. For a first test, please
+report the sensor name from System, the board and ribbon markings, and
+whether both resolutions show a stable image with the correct colours.
+A sensor ID alone confirms communication but cannot verify pixel timing.
 
 The [sensor-module research thread](https://www.elektroda.com/rtvforum/topic4121965.html)
 collects ribbon markings, photographs, and boot-log IDs for many of these parts.

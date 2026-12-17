@@ -215,6 +215,8 @@ __xip_rodata const uint8_t xf16cam_hi704_table[] = {
 	0x10, 0xea, 0x03, 0x00, 0x01, 0xf0, 0xff, 0xff
 };
 
+#include "xf16cam_ov7670.inc"
+
 /* Exact XF16 factory OV7690 24 MHz VGA sequence (SHA-256 dea4c2e0...). */
 __xip_rodata const uint8_t xf16cam_ov7690_table[] = {
 	0x12, 0x80, 0x0c, 0x16, 0x48, 0x42, 0x27, 0x80, 0x49, 0x0d, 0x42, 0x0d,
@@ -587,6 +589,7 @@ XF16CAM_ASSERT_TABLE(xf16cam_gc0329_table, XF16CAM_GC0329_TABLE_SIZE);
 XF16CAM_ASSERT_TABLE(xf16cam_gc0329_vga_table,
 		       XF16CAM_GC0329_VGA_TABLE_SIZE);
 XF16CAM_ASSERT_TABLE(xf16cam_hi704_table, XF16CAM_HI704_TABLE_SIZE);
+XF16CAM_ASSERT_TABLE(xf16cam_ov7670_table, XF16CAM_OV7670_TABLE_SIZE);
 XF16CAM_ASSERT_TABLE(xf16cam_ov7690_table, XF16CAM_OV7690_TABLE_SIZE);
 XF16CAM_ASSERT_TABLE(xf16cam_sp0a19_table, XF16CAM_SP0A19_TABLE_SIZE);
 XF16CAM_ASSERT_TABLE(xf16cam_sp0a20_table, XF16CAM_SP0A20_TABLE_SIZE);

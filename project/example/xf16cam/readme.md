@@ -79,6 +79,9 @@ browser MJPEG or RTSP for up to three viewers without PSRAM.
 - HI704 (`0x96`): factory FTY/X5/X6 VGA table, hardware validated on XF16;
   QVGA is the default, native VGA is selectable, and its profile selects the
   sensor's required rising PCLK edge.
+- OV7670 (ID `0x76:0x73`): QVGA by default, selectable VGA. The sensor
+  supplies VGA YUYV and the XR872 JPEG scaler produces QVGA. Hardware
+  validation is pending, including the rising PCLK edge and colour order.
 - OV7690 (ID `0x76:0x91`): exact XF16 factory 24 MHz VGA table, QVGA by default
   with selectable native VGA; compiled but awaiting matching-sensor validation.
 - SP0A19 (`0xa6`): exact XF16 factory 24 MHz VGA table, hardware validated on
@@ -95,6 +98,14 @@ Each sensor has a compact CSI profile for byte order, PCLK/HREF/VREF polarity,
 and sync type, so new sensors can override these without changing the SDK.
 Optional descriptor-owned probe tables also cover sensors such as GC0329 whose
 factory probe uses a short reset or wake sequence before reading the ID.
+
+The OV7670 uses the XRADIO SDK's exposure, gamma and colour tuning from
+`src/driver/component/csi_camera/ov7670/ov7670_cfg.h`. The original demo
+outputs RGB565. XF16Cam uses a separate YUV profile for its 24 MHz clock.
+See the [OV7670 datasheet](https://www.voti.nl/docs/OV7670.pdf) for SCCB,
+sync and output format, and the [Linux driver](https://github.com/torvalds/linux/blob/master/drivers/media/i2c/ov7670.c)
+for the VGA window coordinates. The OV7670 and OV7690 share the address
+and product ID. The probe reads both ID bytes before issuing a reset.
 
 The GC0309, GC0310, GC0311, GC0312, GC0329, OV7690, SP0A19, and SP0A39
 sequences are byte-exact from XF16 factory firmware; GC0310 and GC0312 share

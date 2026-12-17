@@ -78,6 +78,7 @@ jobs:
             --require-sram g_capture_arena \
             --require-sram flashc_suspend \
             --require-xip xf16cam_http_start \
+            --require-xip xf16cam_ov7670_table \
             --require-absent dns_table \
             --require-absent igmp_group_list
 
@@ -114,6 +115,7 @@ jobs:
             project/example/xf16cam/gcc/xf16cam.axf > dist/symbols.txt
           gzip -9 -c project/example/xf16cam/gcc/xf16cam.map \
             > dist/xf16cam.map.gz
+          sed '/^ \*\//q' project/example/xf16cam/xf16cam_ov7670.inc > dist/XRADIO-OV7670-NOTICE.txt
           sha256sum dist/*.img > dist/SHA256SUMS
           echo "XF16CAM_VERSION=$version" >> "$GITHUB_ENV"
 
