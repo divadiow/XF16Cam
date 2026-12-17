@@ -196,8 +196,20 @@ python tools/xf16cam/soak_wifi.py 192.168.1.105 --hours 24 --web > wifi.jsonl
 
 The script samples `/api/system` every 30 seconds. The optional `--web`
 checks JPEG markers every five minutes when web mode has no viewers.
-It saves no pictures. Compare gaps and HTTP errors with uptime, capture
-errors and `wifi.disconnects`. Check the router log for the same UTC times.
+For RTSP mode use `--rtsp` to receive ten video frames and check PCMU audio
+at the same interval. Both options skip busy cameras and leave the selected
+mode alone. Only counts and diagnostics are saved.
+
+Summarise one or more logs while the test runs or after it finishes.
+
+```sh
+python3 tools/xf16cam/soak_report.py wifi.jsonl
+```
+
+Counts cover changes observed after the first sample. An uptime drop
+indicates a restart but does not identify its cause. Compare gaps and
+HTTP errors with uptime, capture errors and `wifi.disconnects`. Check the
+router log for the same UTC times.
 The API returns `wifi: null` in setup AP mode or without a radio reading.
 A null disconnect count means event tracking is unavailable.
 

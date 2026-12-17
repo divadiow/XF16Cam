@@ -15,3 +15,4 @@ trap 'rm -rf "$out"' EXIT
 "$out/test_audio"
 python3 tests/xf16cam/test_image_budget.py
 PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_mjpeg.py
+PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_soak_report.py

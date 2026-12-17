@@ -7,7 +7,7 @@ import ipaddress
 import json
 import time
 
-from check_rtsp import status
+from check_rtsp import play, status
 
 
 def sample_frame(host):
@@ -37,6 +37,7 @@ def main():
     parser.add_argument("ip", type=ipaddress.IPv4Address)
     parser.add_argument("--hours", type=float, default=24)
     parser.add_argument("--web", action="store_true", help="sample MJPEG every five minutes")
+    parser.add_argument("--rtsp", action="store_true", help="sample RTSP video and audio every five minutes")
     args = parser.parse_args()
     host = str(args.ip)
     end = time.monotonic() + args.hours * 3600
@@ -53,12 +54,17 @@ def main():
             media = info["media"]
             for key in ("mode", "clients", "errors", "frames"):
                 row[key] = media[key]
-            if args.web and now >= next_frame:
+            if "audio" in info:
+                row["audio_errors"] = info["audio"]["errors"]
+            if (args.web or args.rtsp) and now >= next_frame:
                 next_frame = now + 300
-                if media["mode"] == "web" and not media["clients"]:
+                if args.web and media["mode"] == "web" and not media["clients"]:
                     stage = "mjpeg"
                     sample_frame(host)
                     row["jpeg"] = True
+                elif args.rtsp and media["mode"] == "rtsp" and not media["clients"]:
+                    stage = "rtsp"
+                    row["rtsp_frames"], row["pcmu_packets"] = play(host, 10, True)
         except (OSError, ValueError, RuntimeError, KeyError, http.client.HTTPException) as exc:
             row["error"] = stage + "/" + type(exc).__name__
         print(json.dumps(row), flush=True)
