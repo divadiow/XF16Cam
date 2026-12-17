@@ -28,6 +28,10 @@ extern const uint8_t xf16cam_hi704_table[];
 #define XF16CAM_HI704_TABLE_SIZE 704
 extern const uint8_t xf16cam_ov7670_table[];
 #define XF16CAM_OV7670_TABLE_SIZE 230
+#ifdef XF16CAM_KEMENT
+extern const uint8_t xf16cam_ov7675_table[];
+#define XF16CAM_OV7675_TABLE_SIZE 336
+#endif
 extern const uint8_t xf16cam_ov7690_table[];
 #define XF16CAM_OV7690_TABLE_SIZE 238
 extern const uint8_t xf16cam_sp0a19_table[];

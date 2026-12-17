@@ -521,6 +521,20 @@ static void xf16cam_http_page(int fd)
 	                  (unsigned long)media->largest_jpeg,
 	                  (unsigned long)media->capture_errors);
 	xf16cam_http_send_all(fd, dynamic, length);
+#ifdef XF16CAM_KEMENT
+	/* Remain available even when setup fails so the user can revert. */
+	if (config->reserved == XF16CAM_OV7675_TAG)
+		XF16CAM_HTTP_SEND_LITERAL(fd,
+			"<form method=post action=/api/ov-profile>"
+			"<button name=profile value=ov7670>Restore OV7670 profile</button></form>");
+	else
+		XF16CAM_HTTP_SEND_LITERAL(fd,
+			"<form method=post action=/api/ov-profile>"
+			"<button name=profile value=ov7675>Try OV7675 profile</button></form>");
+	XF16CAM_HTTP_SEND_LITERAL(fd,
+		"<small>OV7670 and OV7675 share ID 76:73. Changing the profile reboots. "
+		"The experimental OV7675 settings apply only to that ID.</small>");
+#endif
 	if (xf16cam_sensor_supports_vga()) {
 		if (xf16cam_sensor_width() == 640)
 			XF16CAM_HTTP_SEND_LITERAL(fd,
@@ -1360,6 +1374,20 @@ static int xf16cam_http_handle(int fd)
 		}
 		XF16CAM_HTTP_MESSAGE(fd, "200 OK", "Camera resolution saved. Rebooting...");
 		return XF16CAM_HTTP_COLD_REBOOT;
+#ifdef XF16CAM_KEMENT
+	} else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/ov-profile") == 0) {
+		if (xf16cam_form_value(body, "profile", mode, sizeof(mode)) != 0 ||
+		    (strcmp(mode, "ov7670") != 0 && strcmp(mode, "ov7675") != 0)) {
+			XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "Invalid OV profile.");
+			return XF16CAM_HTTP_KEEP_RUNNING;
+		}
+		if (xf16cam_config_select_ov7675(strcmp(mode, "ov7675") == 0) != 0) {
+			XF16CAM_HTTP_MESSAGE(fd, "500 Internal Server Error", "Could not save OV profile.");
+			return XF16CAM_HTTP_KEEP_RUNNING;
+		}
+		XF16CAM_HTTP_MESSAGE(fd, "200 OK", "OV profile saved. Rebooting...");
+		return XF16CAM_HTTP_COLD_REBOOT;
+#endif
 	} else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/sd/refresh") == 0) {
 		if (xf16cam_storage_refresh() != 0)
 			XF16CAM_HTTP_MESSAGE(fd, "503 Service Unavailable", "No readable FAT SD card was found.");

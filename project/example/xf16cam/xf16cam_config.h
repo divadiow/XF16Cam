@@ -40,6 +40,12 @@ int xf16cam_config_save_sta(const char *ssid, const char *psk);
 int xf16cam_config_save_ap(void);
 int xf16cam_config_save_media(XF16CamMediaMode mode);
 int xf16cam_config_save_resolution(XF16CamResolution resolution);
+#ifdef XF16CAM_KEMENT
+/* Only this tag in schema 2 byte 11 opts into the alternate profile.
+ * Original builds write zero. Preserve the size and checksum layout. */
+#define XF16CAM_OV7675_TAG 0x75
+int xf16cam_config_select_ov7675(int enable);
+#endif
 int xf16cam_update_begin(void);
 void xf16cam_update_end(void);
 int xf16cam_update_active(void);

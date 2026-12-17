@@ -18,6 +18,11 @@ static unsigned pulse;
 #define OS_MSleep(ms) (elapsed += (ms))
 #include "xf16cam_sensor.c"
 
+#ifdef XF16CAM_KEMENT
+static XF16CamConfig config;
+const XF16CamConfig *xf16cam_config_get(void) { return &config; }
+#endif
+
 void HAL_GPIO_Init(GPIO_Port port, GPIO_Pin pin, const GPIO_InitParam *param)
 {
 	(void)port; (void)pin; (void)param;
@@ -60,7 +65,9 @@ int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, ui
 #endif
 	if (addr != 0x21 || (reg != 0x0a && reg != 0x0b))
 		return 0;
-	*value = reg == 0x0a ? 0x76 : version;
+	if (version == 0)
+		return 0;
+	*value = reg == 0x0a && version != 0xff ? 0x76 : version;
 	reads |= reg == 0x0a ? 1 : 2;
 	return 1;
 }
@@ -68,7 +75,7 @@ int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, ui
 int32_t HAL_I2C_SCCB_Master_Transmit_IT(I2C_ID bus, uint8_t addr, uint8_t reg, uint8_t *value)
 {
 	assert(bus == I2C0_ID);
-	if (addr != 0x21 || version == 0x72) {
+	if (addr != 0x21 || version == 0x72 || version == 0 || version == 0xff) {
 		/* Other probes may select banks, but must not reset an unknown OV. */
 		assert(addr != 0x21 || reg != 0x12);
 		return 0;
@@ -123,8 +130,24 @@ int main(void)
 	assert(probe(0x73) == HAL_OK);
 	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
 	assert(xf16cam_sensor_width() == 640 && xf16cam_sensor_height() == 480);
+#ifdef XF16CAM_KEMENT
+	config.reserved = XF16CAM_OV7675_TAG;
+	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7675"));
+	assert(writes == XF16CAM_OV7675_TABLE_SIZE / 2);
+	assert(regs[0x12] == 0 && regs[0x15] == 0x12 && regs[0x11] == 0x80);
+	assert(regs[0x3d] == 0xc3 && regs[0x79] == 0x26 && regs[0x95] == 0x12);
+	assert(elapsed >= 1000);
+	assert(!xf16cam_sensor_configure_camera(320, 240) && scaled == 1);
+	assert(probe(0x73) == HAL_OK);
+	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
+	config.reserved = 0xff;
+	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7670"));
+	config.reserved = XF16CAM_OV7675_TAG;
+#endif
 	assert(probe(0x91) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7690"));
 	assert(probe(0x72) == HAL_ERROR && !xf16cam_sensor_available());
+	assert(probe(0xff) == HAL_ERROR && !xf16cam_sensor_available() && !writes);
+	assert(probe(0) == HAL_ERROR && !xf16cam_sensor_available() && !writes);
 	fail_reset = 1;
 	assert(probe(0x73) == HAL_ERROR && !xf16cam_sensor_available());
 	assert(writes == XF16CAM_SENSOR_WRITE_ATTEMPTS);

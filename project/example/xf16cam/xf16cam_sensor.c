@@ -8,6 +8,9 @@
 #include "kernel/os/os.h"
 
 #include "xf16cam_sensor.h"
+#ifdef XF16CAM_KEMENT
+#include "xf16cam_config.h"
+#endif
 #include "xf16cam_sensor_tables.h"
 
 static volatile int g_sensor_night_mode;
@@ -328,6 +331,22 @@ __xip_rodata static const XF16CamSensor g_sensors[] = {
 };
 
 static const XF16CamSensor *g_selected;
+#ifdef XF16CAM_KEMENT
+/* OV7670 and OV7675 both report 76:73. Latch the requested tuning only
+ * after that match. It must never override OV7690 or a failed probe. */
+static int g_use_ov7675;
+
+__xip_text
+static void xf16cam_log_id_pair(I2C_ID bus, uint8_t address, uint8_t first)
+{
+	uint8_t hi = 0, lo = 0;
+	int a = HAL_I2C_SCCB_Master_Receive_IT(bus, address, first, &hi);
+	int b = HAL_I2C_SCCB_Master_Receive_IT(bus, address, first + 1, &lo);
+
+	printf("xf16cam camera: SCCB addr=0x%02x regs=%02x/%02x data=%02x/%02x read_ok=%d/%d\n",
+	       address, first, first + 1, hi, lo, a == 1, b == 1);
+}
+#endif
 static uint16_t g_output_width;
 static uint16_t g_output_height;
 
@@ -511,18 +530,27 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 		HAL_I2C_DeInit(bus);
 		return HAL_ERROR;
 	}
-	if (xf16cam_sensor_write_table(bus, g_selected, g_selected->table,
-	                                g_selected->table_size, 1) != HAL_OK ||
+	const uint8_t *table = g_selected->table;
+	uint16_t size = g_selected->table_size;
+	uint16_t settle_ms = g_selected->init_settle_ms;
+#ifdef XF16CAM_KEMENT
+	if (g_use_ov7675) {
+		table = xf16cam_ov7675_table;
+		size = XF16CAM_OV7675_TABLE_SIZE;
+		settle_ms = 1000;
+	}
+#endif
+	if (xf16cam_sensor_write_table(bus, g_selected, table, size, 1) != HAL_OK ||
 	    (g_selected->post_table &&
 	     xf16cam_sensor_write_table(bus, g_selected, g_selected->post_table,
 	                                 g_selected->post_table_size, 1) != HAL_OK)) {
 		HAL_I2C_DeInit(bus);
 		return HAL_ERROR;
 	}
-	if (g_selected->init_settle_ms)
-		OS_MSleep(g_selected->init_settle_ms);
+	if (settle_ms)
+		OS_MSleep(settle_ms);
 
-	printf("xf16cam camera: %s init complete\n", g_selected->name);
+	printf("xf16cam camera: %s init complete\n", xf16cam_sensor_name());
 	return HAL_OK;
 }
 
@@ -560,21 +588,42 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 				HAL_Status status;
 
 				g_selected = &g_sensors[index];
+#ifdef XF16CAM_KEMENT
+				g_use_ov7675 = g_selected->table == xf16cam_ov7670_table &&
+				                xf16cam_config_get()->reserved == XF16CAM_OV7675_TAG;
+#endif
 				g_output_width = g_selected->output_width;
 				g_output_height = g_selected->output_height;
 				HAL_I2C_DeInit(bus);
-				printf("xf16cam camera: %s detected (id=0x%02x)\n",
-				       g_selected->name, chip_id);
+#ifdef XF16CAM_KEMENT
+				if (g_selected->table == xf16cam_ov7670_table)
+					printf("xf16cam camera: OV ID 76:73, using %s profile\n",
+					       xf16cam_sensor_name());
+				else
+#endif
+					printf("xf16cam camera: %s detected (id=0x%02x)\n",
+					       g_selected->name, chip_id);
 				status = xf16cam_sensor_load_table(cfg);
 				if (status != HAL_OK)
 					g_selected = NULL;
 				return status;
 			}
 		}
+#ifdef XF16CAM_KEMENT
+		/* Factory BG0323 branch reads 00/01 at 0x52. Report only,
+		 * without programming an unrecognised part. */
+		xf16cam_log_id_pair(bus, 0x21, 0x0a);
+		xf16cam_log_id_pair(bus, 0x21, 0xf0);
+		xf16cam_log_id_pair(bus, 0x52, 0x00);
+#endif
 		HAL_I2C_DeInit(bus);
 	}
 
+#ifdef XF16CAM_KEMENT
+	printf("xf16cam camera: no supported sensor; see SCCB read results above\n");
+#else
 	printf("xf16cam camera: no supported sensor (last id=0x%02x)\n", chip_id);
+#endif
 	return HAL_ERROR;
 }
 
@@ -632,7 +681,7 @@ int xf16cam_sensor_configure_camera(uint16_t configured_width,
 	 * ioctls, which reconfigure CSI with the SDK defaults. */
 	xf16cam_sensor_prepare_capture();
 	printf("xf16cam camera: %s output=%ux%u CSI seq=%u vref=%u href=%u pclk=%u sync=%u\n",
-	       g_selected->name,
+	       xf16cam_sensor_name(),
 	       (unsigned int)g_output_width, (unsigned int)g_output_height,
 	       (unsigned int)g_selected->csi.input_seq,
 	       (unsigned int)g_selected->csi.vref_pol,
@@ -691,6 +740,10 @@ void xf16cam_sensor_switch_cam_sensor_mode(int night_mode)
 
 const char *xf16cam_sensor_name(void)
 {
+#ifdef XF16CAM_KEMENT
+	if (g_selected && g_use_ov7675)
+		return "OV7675";
+#endif
 	return g_selected ? g_selected->name : "Not detected";
 }
 

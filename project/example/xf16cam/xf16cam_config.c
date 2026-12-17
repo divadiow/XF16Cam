@@ -242,6 +242,33 @@ int xf16cam_config_save_resolution(XF16CamResolution resolution)
 	return result;
 }
 
+#ifdef XF16CAM_KEMENT
+_Static_assert(offsetof(XF16CamConfig, reserved) == 11, "Profile byte moved");
+
+/* Claim the reboot under the same lock as the save, so OTA cannot start
+ * between the settings write and the HTTP response. */
+__xip_text
+int xf16cam_config_select_ov7675(int enable)
+{
+	XF16CamConfig config;
+	int result = -1;
+
+	if (!g_config_lock_ready || OS_MutexLock(&g_config_lock, OS_WAIT_FOREVER) != OS_OK)
+		return -1;
+	if (!g_update_active) {
+		config = *xf16cam_config_get();
+		config.reserved = enable ? XF16CAM_OV7675_TAG : 0;
+		if (config.reserved == xf16cam_config_get()->reserved ||
+		    xf16cam_config_write(&config) == 0) {
+			g_update_active = 1;
+			result = 0;
+		}
+	}
+	OS_MutexUnlock(&g_config_lock);
+	return result;
+}
+#endif
+
 int xf16cam_update_begin(void)
 {
 	int result = -1;

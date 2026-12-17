@@ -63,6 +63,26 @@ Check the serial log for the detected sensor and frame size. A working
 web page alone does not confirm video. Test a JPEG and an RTSP stream,
 then reconnect after the camera has been idle.
 
+### Kement sensor identification
+
+The two factory dumps contain probes for GC0328C, BG0323, OV7670 and
+OV7675. XF16Cam includes GC0328C under the GC0328 name. BG0323 has
+diagnostic reads only.
+
+OV7670 and [OV7675](https://akizukidenshi.com/goodsaffix/ov7675.pdf#page=38)
+both report PID/VER 76:73. The camera name shows the selected profile.
+Keep the working OV7670 default unless you have reason to try OV7675.
+From 0.17.28, choose **Live → Try OV7675 profile** on either Kement build.
+The choice persists across reboot. Use **Restore OV7670 profile** to undo it,
+even if camera setup fails. The experimental VGA table and host-scaled
+QVGA mode have only been tested with a simulated OV7675.
+
+If no sensor matches, changing profiles cannot bypass detection. Collect
+the three SCCB lines from UART or the network log. Only interpret a byte
+when its corresponding read_ok flag is 1. The checks read OV PID/VER at
+address 0x21, registers 0A/0B, GC registers F0/F1 at the same address,
+and BG registers 00/01 at 0x52. The factory BG path accepts 03:23 or 03:28.
+
 ## Is this your A9?
 
 > [!WARNING]

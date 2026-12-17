@@ -66,13 +66,13 @@ jobs:
         shell: bash
         run: |
           if [[ "$BUILD_VARIANT" == kement* ]]; then
-            board=(--camera-board kement --require-xip xf16cam_kement_pulse --require-absent xf16cam_ptz_init
+            board=(--camera-board kement --require-xip xf16cam_kement_pulse --require-xip xf16cam_ov7675_table --require-absent xf16cam_ptz_init
                    --require-absent xf16cam_power_hibernate --require-absent xf16cam_audio_task
                    --require-absent board_sdcard_init --require-absent board_soundcard_init)
           elif [[ "$BUILD_VARIANT" == no_ptz* ]]; then
-            board=(--camera-board a9 --require-absent xf16cam_kement_pulse --require-sram xf16cam_power_hibernate --require-absent xf16cam_ptz_init)
+            board=(--camera-board a9 --require-absent xf16cam_ov7675_table --require-absent xf16cam_kement_pulse --require-sram xf16cam_power_hibernate --require-absent xf16cam_ptz_init)
           else
-            board=(--camera-board ptz --require-absent xf16cam_kement_pulse --require-xip xf16cam_ptz_init --require-absent xf16cam_power_hibernate)
+            board=(--camera-board ptz --require-absent xf16cam_ov7675_table --require-absent xf16cam_kement_pulse --require-xip xf16cam_ptz_init --require-absent xf16cam_power_hibernate)
           fi
           python3 tools/xf16cam/check_symbol_placement.py \
             --elf project/example/xf16cam/gcc/xf16cam.axf \
