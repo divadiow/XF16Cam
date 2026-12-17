@@ -49,7 +49,7 @@ def main():
         try:
             info = status(host)
             row["http_ms"] = round((time.monotonic() - now) * 1000)
-            for key in ("ver", "up", "boot", "heap", "heap_min", "stack", "wifi"):
+            for key in ("ver", "up", "boot", "heap", "heap_min", "stack", "wifi", "previous"):
                 row[key] = info.get(key)
             media = info["media"]
             for key in ("mode", "clients", "errors", "frames"):

@@ -25,6 +25,7 @@
 #include "xf16cam_config.h"
 #include "xf16cam_audio.h"
 #include "xf16cam_board.h"
+#include "xf16cam_diag.h"
 #include "xf16cam_http.h"
 #include "xf16cam_log.h"
 #include "xf16cam_media.h"
@@ -444,6 +445,7 @@ __xip_text
 static int xf16cam_capture_jpeg(CAMERA_JpegBuffInfo *info, uint8_t **jpeg,
 				uint32_t *jpeg_len)
 {
+	xf16cam_diag_note(DIAG_CAPTURE, OS_TicksToMSecs(OS_GetTicks()));
 	xf16cam_sensor_prepare_capture();
 	if (HAL_CAMERA_CaptureImage(CAMERA_OUT_JPEG, info, 1) != 0) {
 		++g_media_info.capture_errors;
@@ -459,6 +461,7 @@ static int xf16cam_capture_jpeg(CAMERA_JpegBuffInfo *info, uint8_t **jpeg,
 	*jpeg = mem_mgmt.jpeg_buf[info->buff_index].addr - CAMERA_JPEG_HEADER_LEN;
 	*jpeg_len = info->size + CAMERA_JPEG_HEADER_LEN;
 	++g_media_info.frames;
+	xf16cam_diag_note(DIAG_FRAME, OS_TicksToMSecs(OS_GetTicks()));
 	g_media_info.last_frame_ms = OS_TicksToMSecs(OS_GetTicks());
 	if (info->size > g_media_info.largest_jpeg)
 		g_media_info.largest_jpeg = info->size;
@@ -1131,6 +1134,7 @@ int main(void)
 	int rtsp_server = -1;
 
 	platform_init();
+	xf16cam_diag_init();
 	xf16cam_log_init();	/* console mirror, if XF16CAM_NETLOG */
 	printf("xf16cam version %s\n", XF16CAM_VERSION);
 	if (xf16cam_rail_init() != 0)

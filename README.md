@@ -126,6 +126,25 @@ selectable on supported VGA sensors. SP0828 uses its native portrait 240 × 320
 mode. The [hardware guide](docs/hardware.md#camera-sensors) lists IDs and
 per-sensor resolution support.
 
+## Investigating a restart
+
+Check **System** or `GET /api/system` before cycling power. The boot reason
+describes the current boot. From 0.17.25, `previous` contains the last valid
+SRAM record from a warm reset, or `null` if unavailable. Retention on A9
+hardware is still under test. No diagnostic data is written to flash.
+
+- `feed_ms` and `board_ms` are the last watchdog feed and board poll.
+  `capture_ms` and `frame_ms` mark the last capture attempt and completed JPEG.
+  These are 32-bit millisecond ticks from the previous boot. Zero can mean
+  the event never occurred. An idle camera can go hours without a frame.
+- `clients` is sampled at the last feed. `canary` flags a compiler stack
+  guard failure. `exception` is the Cortex-M exception number. For a fault,
+  save `pc`, `lr` and `cfsr` with the exact firmware build. A watchdog timeout
+  alone does not supply a fault frame.
+
+Each boot replaces the record. Save the JSON before rebooting again.
+The Wi-Fi soak logger includes it in new runs.
+
 ## Current limitations
 
 - The fixed A9 is the reference board. J11 builds are cross-compiled here.

@@ -648,6 +648,12 @@ SECTIONS
         _ebss = .;
     } > RAM
 
+    /* Optional XF16Cam warm-reset record, outside startup zeroing and heap. */
+    .xf16_diag (NOLOAD) :
+    {
+        *(.xf16_diag)
+    } > RAM
+
     .heap (COPY):
     {
         __end__ = .;

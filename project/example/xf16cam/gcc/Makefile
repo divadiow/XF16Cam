@@ -90,3 +90,4 @@ IMAGE_XZ_CFG := image_img_xz.cfg
 
 # project make rules
 include $(PRJ_MAKE_RULES)
+LD_FLAGS += -Wl,--wrap=exception_entry

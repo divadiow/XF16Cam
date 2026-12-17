@@ -9,6 +9,7 @@
 #include "driver/chip/hal_wdg.h"
 
 #include "xf16cam_board.h"
+#include "xf16cam_diag.h"
 #include "xf16cam_config.h"
 #include "xf16cam_log.h"
 #include "xf16cam_media.h"
@@ -193,6 +194,7 @@ static void xf16cam_board_task(void *arg)
 		#endif
 		int reset_pressed = xf16cam_board_reset_button_pressed();
 
+		xf16cam_diag_note(DIAG_BOARD, OS_TicksToMSecs(OS_GetTicks()));
 		xf16cam_log_poll();	/* one UDP datagram of console output, if any */
 
 		// if (OS_TicksToMSecs(OS_GetTicks()) > 2U * 60U * 60U * 1000U) {
@@ -437,6 +439,8 @@ void xf16cam_board_wdg_task(void *pvParameters)
 
     while (1) {
         HAL_WDG_Feed();
+        xf16cam_diag_note(DIAG_FEED, OS_TicksToMSecs(OS_GetTicks()));
+        xf16cam_diag_note(DIAG_CLIENTS, xf16cam_media_active_clients());
         OS_MSleep(2000);
     }
 }
@@ -445,6 +449,7 @@ void xf16cam_board_wdg_task(void *pvParameters)
  * path small and avoid dumping arbitrary stack contents on the console. */
 void __attribute__((noreturn)) __stack_chk_fail(void)
 {
+	xf16cam_diag_note(DIAG_CANARY, 1);
 	HAL_WDG_Reboot();
 	for (;;)
 		__NOP();

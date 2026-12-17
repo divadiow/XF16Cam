@@ -22,6 +22,7 @@
 #include "xf16cam_config.h"
 #include "xf16cam_audio.h"
 #include "xf16cam_board.h"
+#include "xf16cam_diag.h"
 #include "xf16cam_http.h"
 #include "xf16cam_log.h"
 #include "xf16cam_media.h"
@@ -321,6 +322,43 @@ static void xf16cam_http_wifi_stats(int fd, char *buf, size_t size, int json)
 }
 
 __xip_text
+static void xf16cam_http_previous(int fd, char *buf, size_t size, int json)
+{
+	const uint32_t *d = xf16cam_diag_previous();
+	int length;
+
+	if (!d) {
+		if (json)
+			length = XF16CAM_XIP_FORMAT(buf, size, "\"previous\":null,");
+		else
+			length = XF16CAM_XIP_FORMAT(buf, size, "<b>Previous boot</b><span>No retained record</span>");
+	} else if (json) {
+		length = XF16CAM_XIP_FORMAT(buf, size,
+		         "\"previous\":{\"feed_ms\":%lu,\"board_ms\":%lu,\"capture_ms\":%lu,"
+		         "\"frame_ms\":%lu,\"clients\":%lu,\"canary\":%lu,\"exception\":%lu,"
+		         "\"pc\":%lu,\"lr\":%lu,\"cfsr\":%lu},",
+		         (unsigned long)d[DIAG_FEED], (unsigned long)d[DIAG_BOARD],
+		         (unsigned long)d[DIAG_CAPTURE], (unsigned long)d[DIAG_FRAME],
+		         (unsigned long)d[DIAG_CLIENTS], (unsigned long)d[DIAG_CANARY],
+		         (unsigned long)d[DIAG_EXCEPTION], (unsigned long)d[DIAG_PC],
+		         (unsigned long)d[DIAG_LR], (unsigned long)d[DIAG_CFSR]);
+	} else {
+		length = XF16CAM_XIP_FORMAT(buf, size,
+		         "<b>Previous boot (ms since start)</b><span>Watchdog feed %lu, board poll %lu, "
+		         "capture %lu, frame %lu</span><b>Clients at last feed</b><span>%lu</span>"
+		         "<b>Previous fault markers</b><span>Stack guard %lu, exception %lu, "
+		         "PC %08lX, LR %08lX, CFSR %08lX</span>",
+		         (unsigned long)d[DIAG_FEED], (unsigned long)d[DIAG_BOARD],
+		         (unsigned long)d[DIAG_CAPTURE], (unsigned long)d[DIAG_FRAME],
+		         (unsigned long)d[DIAG_CLIENTS], (unsigned long)d[DIAG_CANARY],
+		         (unsigned long)d[DIAG_EXCEPTION], (unsigned long)d[DIAG_PC],
+		         (unsigned long)d[DIAG_LR], (unsigned long)d[DIAG_CFSR]);
+	}
+	if (length > 0 && (size_t)length < size)
+		xf16cam_http_send_all(fd, buf, length);
+}
+
+__xip_text
 __attribute__((noinline))
 static void xf16cam_http_page(int fd)
 {
@@ -553,6 +591,7 @@ static void xf16cam_http_page(int fd)
 	                  xf16cam_board_reset_button_pressed() ? "pressed" : "released");
 	if (length > 0 && (size_t)length < sizeof(dynamic))
 		xf16cam_http_send_all(fd, dynamic, (size_t)length);
+	xf16cam_http_previous(fd, dynamic, sizeof(dynamic), 0);
 	length = XF16CAM_XIP_FORMAT(dynamic, sizeof(dynamic),
 	                  "<b>HTTP stack spare</b><span>%lu bytes</span>"
 	                  "<b>Audio stack spare</b><span>%lu bytes</span>"
@@ -757,6 +796,7 @@ static void xf16cam_http_system_json(int fd)
 	                  (unsigned long)sram_free_heap_size(),
 	                  (unsigned long)sram_minimum_ever_free_heap_size()));
 	xf16cam_http_wifi_stats(fd, body, sizeof(body), 1);
+	xf16cam_http_previous(fd, body, sizeof(body), 1);
 
 	xf16cam_http_system_chunk(fd, body, sizeof(body),
 	                  XF16CAM_XIP_FORMAT(body, sizeof(body),
