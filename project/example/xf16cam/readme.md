@@ -182,6 +182,13 @@ errors and `wifi.disconnects`. Check the router log for the same UTC times.
 The API returns `wifi: null` in setup AP mode or without a radio reading.
 A null disconnect count means event tracking is unavailable.
 
+From 0.17.21, `wifi.last_reason` is the numeric reason reported by the
+Wi-Fi driver at the last disconnect. A missing or zero reason appears as
+`null`. An AP and a station can both initiate a disconnect, so compare the
+code with the router log. `wifi.rejoin_ms` measures the interval between
+the SDK disconnect and connected events. It stays null until the first
+rejoin and excludes any further wait for DHCP or streaming to resume.
+
 ## Linux build
 
 The GitHub Actions workflow builds with Arm GNU Toolchain 8-2019-q3 on

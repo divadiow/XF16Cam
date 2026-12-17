@@ -25,32 +25,58 @@ static char g_hostname[16];
 
 /* One writer on the system event task. Count only transitions from an
  * established association, excluding failed joins and duplicate notices. */
-static volatile int g_disconnects = -1;
+static XF16CamLinkStats g_link = { .disconnects = -1, .reason = -1 };
 
 __xip_text
 static void xf16cam_net_event(uint32_t event, uint32_t data, void *arg)
 {
 	static int associated;
+	XF16CamLinkStats next = g_link;
+	wlan_ext_stats_code_get_t codes = {0};
+	uint32_t now = OS_TicksToMSecs(OS_GetTicks());
 	(void)data;
 	(void)arg;
+
 	switch (EVENT_SUBTYPE(event)) {
 	case NET_CTRL_MSG_WLAN_CONNECTED:
 		associated = 1;
-		if (g_disconnects < 0)
-			g_disconnects = 0;
+		if (next.disconnects < 0)
+			next.disconnects = 0;
+		if (next.pending) {
+			next.rejoin_ms = now - next.lost_at_ms;
+			next.pending = 0;
+		}
 		break;
 	case NET_CTRL_MSG_WLAN_DISCONNECTED:
-		if (associated && g_disconnects < INT_MAX)
-			++g_disconnects;
+		if (!associated)
+			return;
 		associated = 0;
+		if (next.disconnects < INT_MAX)
+			++next.disconnects;
+		next.pending = 1;
+		next.lost_at_ms = now;
+		next.reason = -1;
+		if (g_wlan_netif &&
+		    wlan_ext_request(g_wlan_netif, WLAN_EXT_CMD_GET_STATS_CODE,
+		                     (uint32_t)&codes) == 0 && codes.reason_code)
+			next.reason = codes.reason_code;
 		break;
+	default:
+		return;
 	}
+
+	/* Publish one complete event. Never suspend around a driver call. */
+	OS_ThreadSuspendScheduler();
+	g_link = next;
+	OS_ThreadResumeScheduler();
 }
 
 __xip_text
-int xf16cam_net_disconnects(void)
+void xf16cam_net_link_stats(XF16CamLinkStats *stats)
 {
-	return g_disconnects;
+	OS_ThreadSuspendScheduler();
+	*stats = g_link;
+	OS_ThreadResumeScheduler();
 }
 
 /*

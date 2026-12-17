@@ -279,8 +279,8 @@ __attribute__((noinline))
 static void xf16cam_http_wifi_stats(int fd, char *buf, size_t size, int json)
 {
 	wlan_sta_ap_t ap = {0};
-	int drops = xf16cam_net_disconnects();
-	char count[12];
+	XF16CamLinkStats link;
+	char count[12], reason[12], duration[12];
 	int length;
 
 	if (xf16cam_net_mode() != XF16CAM_WIFI_STA ||
@@ -292,18 +292,30 @@ static void xf16cam_http_wifi_stats(int fd, char *buf, size_t size, int json)
 		return;
 	}
 
-	if (drops >= 0)
-		XF16CAM_XIP_FORMAT(count, sizeof(count), "%d", drops);
+	xf16cam_net_link_stats(&link);
+	if (link.disconnects >= 0)
+		XF16CAM_XIP_FORMAT(count, sizeof(count), "%d", link.disconnects);
+	if (link.reason >= 0)
+		XF16CAM_XIP_FORMAT(reason, sizeof(reason), "%d", link.reason);
+	if (link.disconnects > 0 && !link.pending)
+		XF16CAM_XIP_FORMAT(duration, sizeof(duration), "%lu", (unsigned long)link.rejoin_ms);
 	if (json)
 		length = XF16CAM_XIP_FORMAT(buf, size,
-		         "\"wifi\":{\"rssi_dbm\":%d,\"channel\":%u,\"disconnects\":%s},",
-		         ap.level, (unsigned)ap.channel, drops < 0 ? "null" : count);
+		         "\"wifi\":{\"rssi_dbm\":%d,\"channel\":%u,\"disconnects\":%s,"
+		         "\"last_reason\":%s,\"rejoin_ms\":%s},",
+		         ap.level, (unsigned)ap.channel, link.disconnects < 0 ? "null" : count,
+		         link.reason < 0 ? "null" : reason,
+		         link.disconnects <= 0 || link.pending ? "null" : duration);
 	else
 		length = XF16CAM_XIP_FORMAT(buf, size,
 		         "<div class=grid><b>Signal at page load</b><span>%d dBm</span>"
 		         "<b>Channel</b><span>%u</span>"
-		         "<b>Disconnects since boot</b><span>%s</span></div>",
-		         ap.level, (unsigned)ap.channel, drops < 0 ? "Unavailable" : count);
+		         "<b>Disconnects since boot</b><span>%s</span>"
+		         "<b>Last reason code</b><span>%s</span>"
+		         "<b>Last Wi-Fi rejoin (ms)</b><span>%s</span></div>",
+		         ap.level, (unsigned)ap.channel, link.disconnects < 0 ? "Unavailable" : count,
+		         link.reason < 0 ? "Unavailable" : reason,
+		         link.disconnects <= 0 || link.pending ? "Unavailable" : duration);
 	if (length > 0 && (size_t)length < size)
 		xf16cam_http_send_all(fd, buf, length);
 }
