@@ -85,8 +85,13 @@ OBJS := $(addsuffix .o,$(SRCS))
 #   - relative to "../image/$(__CONFIG_CHIP_TYPE)/", eg. "../image/xr872/"
 #   - define your own "IMAGE_CFG" to override the default one
 # IMAGE_CFG :=
+ifneq ($(filter -DXF16CAM_KEMENT,$(PRJ_EXTRA_SYMBOLS)),)
+IMAGE_CFG := kement_auto_cal.cfg
+IMAGE_XZ_CFG := kement_img_xz.cfg
+else
 IMAGE_CFG := image_auto_cal.cfg
 IMAGE_XZ_CFG := image_img_xz.cfg
+endif
 
 # image name, default to xr_system
 # IMAGE_NAME :=

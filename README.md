@@ -17,7 +17,7 @@ Use the full `.img` for UART and the smaller `-ota.img` for web updates.
 | `no_ptz_netlog` | Fixed A9 | Troubleshooting without a serial cable |
 | `ptz` | J11 motorised board | Motor and IR controls. Requires matching flash wiring. |
 | `ptz_netlog` | J11 motorised board | J11 with network logging |
-| `kement` | Kement XR872ET doorbell | Experimental video-only build for UART bring-up |
+| `kement` | Kement XR872ET doorbell | 4 MiB, experimental video only |
 | `kement_netlog` | Kement XR872ET doorbell | Same camera profile with network logging |
 
 **Never install a PTZ image on a fixed A9.** The motor driver uses pins that
@@ -46,11 +46,16 @@ JPEG buffer, so a slow connection can reduce the frame rate for everyone.
 On one Kement XR872ET reporting OV ID `76:73`, 0.17.27 delivered browser video at
 320×240 and 640×480. If 0.17.26 detects the sensor but the frame count
 stays at zero, update to 0.17.27 or later for the Kement sync fix.
-For first installation, start with **kement** and a serial console.
-Save a complete backup of your own flash before writing. The factory layout
-differs from XF16Cam, so use the full UART image for first installation.
-Only use a Kement OTA image once XF16Cam is running. The updater cannot
-identify a mismatched board. The build uses the existing 1 MiB layout.
+**Kement 0.17.36 requires a one-time UART installation** when coming
+from factory firmware or XF16Cam 0.17.35 and earlier. Both `kement` and
+`kement_netlog` now require 4 MiB flash. Check the capacity and save a
+full backup before writing. Flash the complete serial `.img` at address
+zero. Avoid a whole-chip erase to preserve the factory records at the end
+of flash. Settings have moved, so expect to set up Wi-Fi again.
+
+For subsequent updates use the matching Kement `-ota.img` from the build
+artifact. The web updater checks the layout before erasing the staging
+area. Never use a Kement image on an A9 or PTZ board.
 
 Both factory images select I2C0 on PA19 (SCL) and PA20 (SDA), with PA22
 pulsed high then low before probing. The parallel camera bus uses PA0–PA11.

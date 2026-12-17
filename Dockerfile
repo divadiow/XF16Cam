@@ -75,10 +75,10 @@ RUN python3 tools/xf16cam/check_symbol_placement.py \
     --require-absent dns_table \
     --require-absent igmp_group_list
 
-# Check 1 MiB flash budget
+# Check board flash budget and prepare OTA package
 RUN mkdir -p dist \
     && python3 tools/xf16cam/check_image_budget.py \
-    --config project/example/xf16cam/image/xr872/image_auto_cal.cfg \
+    --variant "$BUILD_VARIANT" --ota-output /tmp/xf16cam-ota.img \
     --image-dir project/example/xf16cam/image/xr872 \
     > dist/image-budget.txt && cat dist/image-budget.txt
 
@@ -89,7 +89,7 @@ RUN version="$(sed -n 's/^#define XF16CAM_VERSION "\([^"]*\)"/\1/p' \
     && mkdir -p dist \
     && cp project/example/xf16cam/image/xr872/xr_system.img \
     "dist/xf16cam-${BUILD_VARIANT}-xr872-v${version}.img" \
-    && cp project/example/xf16cam/image/xr872/xr_system_img_xz.img \
+    && mv /tmp/xf16cam-ota.img \
     "dist/xf16cam-${BUILD_VARIANT}-xr872-v${version}-ota.img" \
     && arm-none-eabi-size project/example/xf16cam/gcc/xf16cam.axf \
     | tee dist/size.txt \

@@ -15,6 +15,9 @@
 #include "net/wlan/wlan.h"
 #include "net/wlan/wlan_ext_req.h"
 #include "ota/ota.h"
+#ifdef XF16CAM_KEMENT
+#include "xf16cam_kement_ota.h"
+#endif
 #include "sys/sram_heap.h"
 #include "common/framework/net_ctrl.h"
 #include "common/framework/sysinfo.h"
@@ -38,7 +41,9 @@
 #define XF16CAM_HTTP_REQUEST_SIZE (2048)
 #define XF16CAM_HTTP_SCAN_MAX     (12)
 #define XF16CAM_HTTP_STACK_SIZE   (3 * 1024)
+#ifndef XF16CAM_KEMENT
 #define XF16CAM_OTA_MAX_SIZE      (372 * 1024)
+#endif
 #define XF16CAM_HTTP_TIMEOUT_MS   (15000)
 #define XF16CAM_HTTP_HEADER_MS    (5000)
 #define XF16CAM_OTA_QUIESCE_MS    (10000U)
@@ -1144,6 +1149,41 @@ static int xf16cam_http_ota(int fd, char *body, int body_length, int content_len
 	int written = 0;
 	uint32_t upload_start;
 
+#ifdef XF16CAM_KEMENT
+	/* The outer tag keeps older XR872 updaters from accepting the expanded
+	 * image. Strip it before handing the unmodified AWIH package to the SDK. */
+	char prefix[XF16CAM_TAG_SIZE + IMAGE_HEADER_SIZE];
+	int copied = body_length < (int)sizeof(prefix) ? body_length : (int)sizeof(prefix);
+	if (!xf16cam_kement_layout_ok(image_get_ota_param(), g_flash_size)) {
+		XF16CAM_HTTP_MESSAGE(fd, "409 Conflict", "Kement 4 MiB layout required. Install via UART.");
+		return XF16CAM_HTTP_KEEP_RUNNING;
+	}
+	if (content_length <= (int)(sizeof(prefix) + sizeof(ota_verify_data_t)) || content_length > (int)(XF16CAM_OTA_MAX_SIZE + XF16CAM_TAG_SIZE)) {
+		XF16CAM_HTTP_MESSAGE(fd, "413 Payload Too Large", "Invalid Kement OTA image size.");
+		return XF16CAM_HTTP_KEEP_RUNNING;
+	}
+	memcpy(prefix, body, copied);
+	upload_start = OS_TicksToMSecs(OS_GetTicks());
+	while (copied < (int)sizeof(prefix)) {
+		int n = xf16cam_http_recv_deadline(fd, prefix + copied, sizeof(prefix) - copied,
+		                                   upload_start, XF16CAM_HTTP_TIMEOUT_MS);
+		if (n <= 0)
+			return XF16CAM_HTTP_KEEP_RUNNING;
+		copied += n;
+	}
+	if (!xf16cam_kement_package_ok(prefix, content_length)) {
+		XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "Use the Kement 4 MiB OTA package.");
+		return XF16CAM_HTTP_KEEP_RUNNING;
+	}
+	content_length -= XF16CAM_TAG_SIZE;
+	if (body_length >= (int)sizeof(prefix)) {
+		body += XF16CAM_TAG_SIZE;
+		body_length -= XF16CAM_TAG_SIZE;
+	} else {
+		body = prefix + XF16CAM_TAG_SIZE;
+		body_length = IMAGE_HEADER_SIZE;
+	}
+#endif
 	if (content_length <= 0 || content_length > XF16CAM_OTA_MAX_SIZE) {
 		XF16CAM_HTTP_MESSAGE(fd, "413 Payload Too Large", "Invalid OTA image size.");
 		return XF16CAM_HTTP_KEEP_RUNNING;
@@ -1178,6 +1218,13 @@ static int xf16cam_http_ota(int fd, char *body, int body_length, int content_len
 			goto fail;
 		written += count;
 	}
+#ifdef XF16CAM_KEMENT
+	/* The SDK falls back to VERIFY_NONE if the trailer is missing. */
+	ota_verify_data_t verify;
+	if (ota_get_verify_data(&verify) != OTA_STATUS_OK ||
+	    verify.ov_type != OTA_VERIFY_MD5 || verify.ov_length != 16)
+		goto fail;
+#endif
 	if (ota_push_finish() != OTA_STATUS_OK)
 		goto fail;
 	{

@@ -74,10 +74,14 @@ extern "C" {
 /* console enable/disable */
 #define PRJCONF_CONSOLE_EN              1
 
-/* FDCM settings occupy the penultimate 4 KiB flash sector. The SDK keeps
- * its sysinfo data in the final sector at 0xFF000. */
 #define XF16CAM_CONFIG_FLASH             0
+#ifdef XF16CAM_KEMENT
+/* Leave the final 64 KiB containing factory records untouched. */
+#define XF16CAM_CONFIG_ADDR              (4024 * 1024)
+#define PRJCONF_SYSINFO_ADDR             (4028 * 1024)
+#else
 #define XF16CAM_CONFIG_ADDR              (1016 * 1024)
+#endif
 #define XF16CAM_CONFIG_SIZE              (4 * 1024)
 #define PRJCONF_SYSINFO_SAVE_TO_FLASH    1
 

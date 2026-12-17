@@ -263,11 +263,39 @@ make -C project/example/xf16cam/gcc PRJ_EXTRA_SYMBOLS=-DNO_PTZ \
   CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" image_xz
 ```
 
-The flashable result is
-`project/example/xf16cam/image/xr872/xr_system.img`; its web-update partner is
-`xr_system_img_xz.img` in the same directory.
+The serial image is `project/example/xf16cam/image/xr872/xr_system.img`.
+CI and Docker package the web update as `-ota.img`. When building by hand,
+run the budget check after `image` and `image_xz` with the exact build variant.
 
-## 1 MiB flash layout
+```sh
+python3 tools/xf16cam/check_image_budget.py --variant kement \
+  --image-dir project/example/xf16cam/image/xr872 --ota-output kement-ota.img
+```
+
+## Kement 4 MiB flash layout (0.17.36 onwards)
+
+Kement uses compressed OTA with one running image. A UART installation
+updates the bootloader header when migrating from the old 1 MiB layout.
+The new updater strips the eight-byte `KEM4XZ01` marker before staging
+the SDK package. The raw `xr_system_img_xz.img` lacks that marker and
+must never be uploaded to a doorbell. The marker identifies a layout
+and provides no authentication.
+
+| Range in KiB (end exclusive) | Contents |
+| --- | --- |
+| 0–32 | Bootloader |
+| 32–96 | SRAM-loaded application |
+| 96–1493 | XIP application |
+| 1493–1532 | WLAN sections |
+| 1532–1536 | Guard space |
+| 1536–1540 | OTA metadata |
+| 1540–2564 | Compressed OTA staging |
+| 2564–4024 | Unallocated |
+| 4024–4028 | XF16Cam settings |
+| 4028–4032 | SDK system information |
+| 4032–4096 | Reserved for existing factory records |
+
+## A9 and PTZ 1 MiB flash layout
 
 - `0-32 KiB`: bootloader and reserved space
 - `32-96 KiB`: SRAM-loaded application

@@ -29,6 +29,10 @@ for board in a9 kement; do
         "$app/xf16cam_sensor_tables.c" -o "$out/test_sensor"
     "$out/test_sensor"
 done
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 -g -fno-omit-frame-pointer \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -Iinclude -I"$app" tests/xf16cam/test_kement_ota.c -o "$out/test_kement_ota"
+"$out/test_kement_ota"
 python3 tests/xf16cam/test_image_budget.py
 PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_mjpeg.py
 PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_soak_report.py
