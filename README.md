@@ -17,6 +17,8 @@ Use the full `.img` for UART and the smaller `-ota.img` for web updates.
 | `no_ptz_netlog` | Fixed A9 | Troubleshooting without a serial cable |
 | `ptz` | J11 motorised board | Motor and IR controls. Requires matching flash wiring. |
 | `ptz_netlog` | J11 motorised board | J11 with network logging |
+| `kement` | Kement XR872ET doorbell | Experimental video-only build for UART bring-up |
+| `kement_netlog` | Kement XR872ET doorbell | Same camera profile with network logging |
 
 **Never install a PTZ image on a fixed A9.** The motor driver uses pins that
 the A9 needs for its flash. The updater cannot tell these boards apart.
@@ -38,6 +40,25 @@ Choose browser video for a live picture and microphone audio in the web
 interface. Choose RTSP for a player or recorder. Changing mode reboots the
 camera. Up to three viewers can connect in the selected mode. They share one
 JPEG buffer, so a slow connection can reduce the frame rate for everyone.
+
+## Kement XR872ET doorbell
+
+Hardware testing is pending. Start with **kement** and a serial console.
+Save a complete backup of your own flash before writing. The factory layout
+differs from XF16Cam, so use the full UART image for first installation.
+Only use a Kement OTA image once XF16Cam is running. The updater cannot
+identify a mismatched board. The build uses the existing 1 MiB layout.
+
+Both factory images select I2C0 on PA19 (SCL) and PA20 (SDA), with PA22
+pulsed high then low before probing. The parallel camera bus uses PA0–PA11.
+We have yet to confirm how the camera supply and doorbell power latch work.
+The build leaves PA23 alone and does not drive the A9 LEDs or read its buttons.
+Audio, SD, battery measurement and hibernation are disabled. Use the web
+console or the serial command **wifi ap** to return to setup mode.
+
+Check the serial log for the detected sensor and frame size. A working
+web page alone does not confirm video. Test a JPEG and an RTSP stream,
+then reconnect after the camera has been idle.
 
 ## Is this your A9?
 

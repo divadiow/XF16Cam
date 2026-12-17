@@ -100,6 +100,10 @@ void xf16cam_board_adc_release(void)
 	OS_MutexUnlock(&g_adc_lock);
 }
 
+#ifdef XF16CAM_KEMENT
+int xf16cam_board_mode_button_pressed(void) { return 0; }
+int xf16cam_board_reset_button_pressed(void) { return 0; }
+#else
 static int xf16cam_button_pressed(GPIO_Pin pin)
 {
 	return HAL_GPIO_ReadPin(XF16CAM_GPIO_PORT, pin) == GPIO_PIN_LOW;
@@ -116,6 +120,7 @@ int xf16cam_board_reset_button_pressed(void)
 {
 	return xf16cam_button_pressed(XF16CAM_RESET_BUTTON_PIN);
 }
+#endif
 
 #ifndef NO_PTZ
 __xip_text
@@ -170,6 +175,7 @@ static void xf16cam_board_reboot(void)
 
 static void xf16cam_board_task(void *arg)
 {
+#ifndef XF16CAM_KEMENT
 	unsigned int mode_held_ms = 0;
 	unsigned int reset_held_ms = 0;
 	unsigned int blink_ms = 0;
@@ -179,9 +185,11 @@ static void xf16cam_board_task(void *arg)
 	int mode_handled = 0;
 	int reset_handled = 0;
 	int led = 0;
+#endif
 
 	(void)arg;
 	while (1) {
+#ifndef XF16CAM_KEMENT
 		#ifdef NO_PTZ
 		int mode_pressed = xf16cam_board_mode_button_pressed();
 		#else
@@ -193,6 +201,7 @@ static void xf16cam_board_task(void *arg)
 		int mode_pressed = 0;
 		#endif
 		int reset_pressed = xf16cam_board_reset_button_pressed();
+#endif
 
 		xf16cam_diag_note(DIAG_BOARD, OS_TicksToMSecs(OS_GetTicks()));
 		xf16cam_log_poll();	/* one UDP datagram of console output, if any */
@@ -219,6 +228,7 @@ static void xf16cam_board_task(void *arg)
 			}
 		}
 
+#ifndef XF16CAM_KEMENT
 		if (g_board_sleeping) {
 			if (led) {
 				led = 0;
@@ -292,6 +302,7 @@ static void xf16cam_board_task(void *arg)
 			reset_handled = 0;
 		}
 
+#endif
 		OS_MSleep(XF16CAM_BUTTON_POLL_MS);
 	}
 }
@@ -305,6 +316,7 @@ static void xf16cam_board_task(void *arg)
 
 int xf16cam_board_init(void)
 {
+#ifndef XF16CAM_KEMENT
 	if (!g_adc_lock_ready && OS_MutexCreate(&g_adc_lock) == OS_OK)
 		g_adc_lock_ready = 1;
 	GPIO_InitParam input = {
@@ -338,6 +350,9 @@ int xf16cam_board_init(void)
 		GPIO_TXT(XF16CAM_GPIO_PORT, XF16CAM_LED_PIN)
 	);
 
+#else
+	printf("xf16cam Kement: I2C0 PA19/20, sensor control PA22, video only\n");
+#endif
 	if (OS_ThreadCreate(&g_board_thread, "xf16cam-board", xf16cam_board_task,
 	                    NULL, OS_THREAD_PRIO_APP, XF16CAM_BOARD_STACK_SIZE) != OS_OK) {
 		printf("xf16cam board thread create failed\n");
@@ -366,7 +381,9 @@ void xf16cam_board_prepare_sleep(void)
 {
 	g_board_sleeping = 1;
 	g_board_ready = 0;
+#ifndef XF16CAM_KEMENT
 	HAL_GPIO_WritePin(XF16CAM_GPIO_PORT, XF16CAM_LED_PIN, GPIO_PIN_LOW);
+#endif
 	#ifndef NO_PTZ
 	if (g_ptz_ready) {
 		xf16cam_ptz_power_down();
@@ -377,13 +394,21 @@ void xf16cam_board_prepare_sleep(void)
 __xip_text
 void xf16cam_board_set_led(int on)
 {
+#ifdef XF16CAM_KEMENT
+	(void)on;
+#else
 	HAL_GPIO_WritePin(XF16CAM_GPIO_PORT, XF16CAM_LED_PIN,
 	                  on ? GPIO_PIN_HIGH : GPIO_PIN_LOW);
+#endif
 }
 
 int xf16cam_board_get_led_on(void)
 {
+#ifdef XF16CAM_KEMENT
+	return 0;
+#else
 	return HAL_GPIO_ReadPin(XF16CAM_GPIO_PORT, XF16CAM_LED_PIN) == GPIO_PIN_HIGH;
+#endif
 }
 
 //IR LED control functions for PTZ version

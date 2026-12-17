@@ -56,6 +56,9 @@ SRCS := $(basename $(foreach dir,$(DIRS),$(wildcard $(dir)/*.[csS])))
 # console demo, its one-shot capture paths, or its native sensor dependency.
 SRCS := $(filter-out $(ROOT_PATH)/project/common/cmd/cmd_camera,$(SRCS))
 
+ifneq ($(filter -DXF16CAM_KEMENT,$(PRJ_EXTRA_SYMBOLS)),)
+SRCS := $(filter-out $(addprefix $(PRJ_ROOT_PATH)/xf16cam_,audio power storage rail),$(SRCS))
+endif
 OBJS := $(addsuffix .o,$(SRCS))
 
 # extra libraries searching path

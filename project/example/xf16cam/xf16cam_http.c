@@ -365,8 +365,10 @@ static void xf16cam_http_page(int fd)
 	const XF16CamConfig *config = xf16cam_config_get();
 	const XF16CamAudioInfo *audio = xf16cam_audio_info();
 	const XF16CamMediaInfo *media = xf16cam_media_info();
+#ifndef XF16CAM_KEMENT
 	const XF16CamStorageInfo *storage = xf16cam_storage_info();
 	const XF16CamPowerInfo *power = xf16cam_power_info();
+#endif
 	const struct sysinfo *sysinfo = sysinfo_get();
 	int camera_available = xf16cam_sensor_available();
 	char camera_detail[48];
@@ -376,10 +378,12 @@ static void xf16cam_http_page(int fd)
 	/* Hoisted out of the Device-grid format arguments below: a #ifdef cannot
 	 * appear inside a macro invocation, and XF16CAM_XIP_FORMAT is a macro.
 	 * xf16cam_http_system_json() resolves the same split the same way. */
+#ifndef XF16CAM_KEMENT
 #ifdef NO_PTZ
 	const char *mode_button = xf16cam_board_mode_button_pressed() ? "pressed" : "released";
 #else
 	const char *mode_button = "N/A";
+#endif
 #endif
 
 	if (camera_available) {
@@ -500,7 +504,9 @@ static void xf16cam_http_page(int fd)
 	                  "</section>"
 	                  "<nav class=tabs><button type=button data-tab=live onclick=tab('live')>Live</button>"
 	                  "<button type=button data-tab=network onclick=tab('network')>Network</button>"
+#ifndef XF16CAM_KEMENT
 	                  "<button type=button data-tab=storage onclick=tab('storage')>Storage</button>"
+#endif
 	                  "<button type=button data-tab=system onclick=tab('system')>System</button></nav>"
 	                  "<div id=live class=panel><section class=card><h2>Camera</h2><div class=grid>"
 	                  "<b>Sensor</b><span>");
@@ -553,6 +559,9 @@ static void xf16cam_http_page(int fd)
 	                  "<small>Blank keeps the saved password for the current SSID, or joins a new open network.</small></label>"
 	                  "<button class=primary type=submit>Save and reboot</button></form>"
 	                  "<form method=post action=/api/ap><button type=submit>Return to open AP</button></form></section></div>"
+#ifdef XF16CAM_KEMENT
+	                  "<div id=system class=panel><section class=card><h2>Kement XR872ET (experimental)</h2><div class=grid>");
+#else
 	                  "<div id=storage class=panel><section class='card wide'><h2>SD card</h2><div class=grid>"
 	                  "<b>Status</b><span>");
 	if (storage->mounted) {
@@ -572,13 +581,18 @@ static void xf16cam_http_page(int fd)
 	                  "<button type=submit>Format FAT32</button></form>"
 	                  "<small>Formatting permanently erases the card. Ejecting lets the shared PA23 camera/SD rail power down while idle.</small></section></div>"
 	                  "<div id=system class=panel><section class=card><h2>Device</h2><div class=grid>");
+#endif
 	length = XF16CAM_XIP_FORMAT(dynamic, sizeof(dynamic),
 	                  "<b>DHCP hostname</b><span>%s</span>"
 	                  "<b>Network mode</b><span>%s</span><b>IP address</b><span>%s</span>"
 	                  "<b>Wi-Fi MAC</b><span>%02X:%02X:%02X:%02X:%02X:%02X (eFuse)</span>"
 	                  "<b>Available SRAM heap</b><span>%lu bytes</span><b>Flash JEDEC ID</b><span>%02lX %02lX %02lX</span>"
+#ifdef XF16CAM_KEMENT
+	                  "<b>Flash capacity</b><span>%lu KiB</span>",
+#else
 	                  "<b>Flash capacity</b><span>%lu KiB</span><b>Mode button</b><span>PA15 (%s)</span>"
 	                  "<b>Setup button</b><span>PA20 (%s)</span>",
+#endif
 	                  xf16cam_net_hostname(),
 	                  xf16cam_net_mode() == XF16CAM_WIFI_STA ? "Station" : "Open AP", xf16cam_net_ip(),
 	                  sysinfo->mac_addr[0], sysinfo->mac_addr[1], sysinfo->mac_addr[2],
@@ -587,8 +601,12 @@ static void xf16cam_http_page(int fd)
 	                  (unsigned long)(g_flash_jedec & 0xff),
 	                  (unsigned long)((g_flash_jedec >> 8) & 0xff),
 	                  (unsigned long)((g_flash_jedec >> 16) & 0xff),
+#ifdef XF16CAM_KEMENT
+	                  (unsigned long)(g_flash_size / 1024));
+#else
 	                  (unsigned long)(g_flash_size / 1024), mode_button,
 	                  xf16cam_board_reset_button_pressed() ? "pressed" : "released");
+#endif
 	if (length > 0 && (size_t)length < sizeof(dynamic))
 		xf16cam_http_send_all(fd, dynamic, (size_t)length);
 	xf16cam_http_previous(fd, dynamic, sizeof(dynamic), 0);
@@ -604,6 +622,13 @@ static void xf16cam_http_page(int fd)
 	xf16cam_http_send_all(fd, dynamic, length);
 	xf16cam_http_runtime(fd, dynamic, sizeof(dynamic));
 
+#ifdef XF16CAM_KEMENT
+	XF16CAM_HTTP_SEND_LITERAL(fd,
+	                  "<section class=card><h2>Kement camera</h2><div class=grid>"
+	                  "<b>CSI</b><span>PA0-PA11</span><b>SCL / SDA</b><span>PA19 / PA20</span>"
+	                  "<b>Sensor control</b><span>PA22</span></div>"
+	                  "<small>Video only. Buttons, LEDs, battery monitoring and SD are disabled.</small>");
+#else
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<section class=card><h2>XF16 pin map</h2><div class=grid>"
 	                  "<b>Camera CSI</b><span>PA0-PA11</span>"
@@ -643,10 +668,15 @@ static void xf16cam_http_page(int fd)
 	                  "<form method=post action=/api/hibernate onsubmit=\"return confirm('Hibernate? Press PA20 to wake.')\">"
 	                  "<button type=submit>Hibernate</button></form>");
 	#endif
+#endif
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<form method=post action=/api/reboot onsubmit=\"return confirm('Reboot now?')\">"
 	                  "<button type=submit>Reboot</button></form>"
+#ifdef XF16CAM_KEMENT
+	                  "<small>Use Kement firmware only.</small></section>");
+#else
 	                  "<small>Voltage is approximate; no auto cutoff. Rebooting drops streams; settings are kept.</small></section>");
+#endif
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<section class='card wide'><h2>Firmware update</h2><p>Choose an OTA image and keep power connected.</p>"
 	                  "<input id=ota type=file accept=.img><button id=otaInstall class=primary type=button onclick=update()>Install update</button> <span id=up aria-live=polite></span></section></div>"
@@ -766,7 +796,7 @@ static void xf16cam_http_system_json(int fd)
 	char temperature_text[16];
 	const char *mode_button;
 
-#ifdef NO_PTZ
+#if defined(NO_PTZ) && !defined(XF16CAM_KEMENT)
 	mode_button = xf16cam_board_mode_button_pressed() ? "true" : "false";
 #else
 	mode_button = "null";	/* PTZ boards have no mode button */
@@ -812,7 +842,11 @@ static void xf16cam_http_system_json(int fd)
 	                  (unsigned long)xf16cam_audio_stack_min_free(),
 	                  (unsigned long)xf16cam_board_stack_min_free(),
 	                  mode_button,
+#ifdef XF16CAM_KEMENT
+	                  "null",
+#else
 	                  xf16cam_board_reset_button_pressed() ? "true" : "false",
+#endif
 	                  power->valid ? "true" : "false",
 	                  power->raw, power->millivolts));
 
@@ -1164,6 +1198,14 @@ static int xf16cam_http_handle(int fd)
 	}
 	body[content_length] = '\0';
 
+#ifdef XF16CAM_KEMENT
+	if (!strncmp(path, "/api/sd/", 8) || !strcmp(path, "/api/hibernate") ||
+	    !strcmp(path, "/api/power") || !strcmp(path, "/api/led") || !strcmp(path, "/api/ir_led")) {
+		XF16CAM_HTTP_MESSAGE(fd, "501 Not Implemented", "Disabled on Kement.");
+		return XF16CAM_HTTP_KEEP_RUNNING;
+	}
+#endif
+
 	if (strcmp(method, "GET") == 0 && strcmp(path, "/") == 0) {
 		xf16cam_http_page(fd);
 	} else if (strcmp(method, "GET") == 0 && strcmp(path, "/stream.mjpeg") == 0) {
@@ -1340,7 +1382,7 @@ static int xf16cam_http_handle(int fd)
 		}
 		XF16CAM_HTTP_MESSAGE(fd, "200 OK", "Rebooting...");
 		return XF16CAM_HTTP_COLD_REBOOT;
-	#ifdef NO_PTZ
+	#if defined(NO_PTZ) && !defined(XF16CAM_KEMENT)
 	} else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/hibernate") == 0) {
 		if (xf16cam_update_begin() != 0) {
 			XF16CAM_HTTP_MESSAGE(fd, "409 Conflict", "Device is busy.");
@@ -1387,8 +1429,8 @@ static void xf16cam_http_task(void *arg)
 			xf16cam_log_flush();
 			if (action == XF16CAM_HTTP_OTA_REBOOT)
 				ota_reboot();
-			/* PTZ builds have no hibernate route or button. */
-			#ifdef NO_PTZ
+			/* Only the fixed A9 has a verified wake button. */
+			#if defined(NO_PTZ) && !defined(XF16CAM_KEMENT)
 			if (action == XF16CAM_HTTP_HIBERNATE) {
 				xf16cam_power_hibernate();
 				xf16cam_update_end();

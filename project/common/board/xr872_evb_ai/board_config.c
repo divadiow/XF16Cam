@@ -87,8 +87,14 @@ static const GPIO_PinMuxParam g_pinmux_irtx[] = {
 
 __xip_rodata
 static const GPIO_PinMuxParam g_pinmux_i2c0[] = {
+#ifdef XF16CAM_KEMENT
+	/* Kement XR872ET factory pinmux, both dumps at file offset 0x16d000. */
+	{ GPIO_PORT_A, GPIO_PIN_19, { GPIOA_P19_F3_I2C0_SCL, GPIO_DRIVING_LEVEL_1, GPIO_PULL_NONE } },
+	{ GPIO_PORT_A, GPIO_PIN_20, { GPIOA_P20_F3_I2C0_SDA, GPIO_DRIVING_LEVEL_1, GPIO_PULL_NONE } },
+#else
 	{ GPIO_PORT_A, GPIO_PIN_17,  { GPIOA_P17_F2_I2C0_SCL,   GPIO_DRIVING_LEVEL_1, GPIO_PULL_UP   } },
 	{ GPIO_PORT_A, GPIO_PIN_18,  { GPIOA_P18_F2_I2C0_SDA,   GPIO_DRIVING_LEVEL_1, GPIO_PULL_UP   } },
+#endif
 };
 
 __xip_rodata
@@ -270,6 +276,7 @@ static const matrix_button g_matrix_buttons_col[] = {
 	{.name = "col4", { GPIO_PORT_A, GPIO_PIN_7, { GPIOx_Pn_F6_EINT, GPIO_DRIVING_LEVEL_1, GPIO_PULL_DOWN } }, 1, WKUPIO_WK_MODE_RISING_EDGE, GPIO_PULL_DOWN},
 };
 
+#ifndef XF16CAM_KEMENT
 #define BOARD_PA_PORT               GPIO_PORT_A
 #define BOARD_PA_PIN                GPIO_PIN_23
 #define BOARD_PA_ON_DELAY_BEFORE    5
@@ -288,6 +295,7 @@ static const Pa_Switch_Ctl pa_switch_ctl = {
 	.pin_param       = g_pinmux_pa_switch,
 	.pin_param_cnt   = HAL_ARRAY_SIZE(g_pinmux_pa_switch),
 };
+#endif
 
 #if PRJCONF_INTERNAL_SOUNDCARD_EN
 __xip_rodata const static struct snd_card_board_config xradio_internal_codec_snd_card = {

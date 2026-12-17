@@ -9,6 +9,9 @@ static CSI_T mock_csi;
 static unsigned elapsed, writes, reads, scaled;
 static uint8_t version, regs[256];
 static int fail_reset;
+#ifdef XF16CAM_KEMENT
+static unsigned pulse;
+#endif
 
 #undef CSI
 #define CSI (&mock_csi)
@@ -27,7 +30,14 @@ void HAL_GPIO_DeInit(GPIO_Port port, GPIO_Pin pin)
 
 void HAL_GPIO_WritePin(GPIO_Port port, GPIO_Pin pin, GPIO_PinState state)
 {
+#ifdef XF16CAM_KEMENT
+	assert(port == GPIO_PORT_A && pin == GPIO_PIN_22);
+	assert(pulse < 2 && state == (pulse ? GPIO_PIN_LOW : GPIO_PIN_HIGH));
+	assert(elapsed == 10 * pulse);
+	++pulse;
+#else
 	(void)port; (void)pin; (void)state;
+#endif
 }
 
 HAL_Status HAL_I2C_Init(I2C_ID bus, const I2C_InitParam *param)
@@ -45,6 +55,9 @@ HAL_Status HAL_I2C_DeInit(I2C_ID bus)
 int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, uint8_t *value)
 {
 	assert(bus == I2C0_ID);
+#ifdef XF16CAM_KEMENT
+	assert(pulse == 2 && elapsed >= 20);
+#endif
 	if (addr != 0x21 || (reg != 0x0a && reg != 0x0b))
 		return 0;
 	*value = reg == 0x0a ? 0x76 : version;
@@ -82,6 +95,10 @@ int HAL_CAMERA_IoCtl(CAMERA_IoctrlCmd cmd, uint32_t arg)
 static HAL_Status probe(uint8_t revision)
 {
 	SENSOR_ConfigParam cfg = {0};
+#ifdef XF16CAM_KEMENT
+	pulse = elapsed = 0;
+	cfg.pwcfg.Pwdn_Pin = GPIO_PIN_22;
+#endif
 	version = revision;
 	reads = writes = scaled = 0;
 	memset(regs, 0xff, sizeof(regs));

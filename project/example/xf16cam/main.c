@@ -61,7 +61,11 @@ _Static_assert(JPEG_SRAM_SIZE >= JPEG_BUFFER_COUNT *
 
 #define XF16_SENSOR_I2C_ID       I2C0_ID
 #define XF16_CTRL_PORT           GPIO_PORT_A
+#ifdef XF16CAM_KEMENT
+#define XF16_CTRL_PIN            GPIO_PIN_22
+#else
 #define XF16_CTRL_PIN            GPIO_PIN_14
+#endif
 #define XF16_SAME_PIN_PWR(_port, _pin) \
 	{ \
 		.Reset_Port = (_port), \
@@ -70,8 +74,10 @@ _Static_assert(JPEG_SRAM_SIZE >= JPEG_BUFFER_COUNT *
 		.Pwdn_Pin = (_pin), \
 	}
 
+#ifndef XF16CAM_KEMENT
 static void xf16_release_camera_wakeup_hold(void);
 static void xf16_camera_ctrl_prehold_low(void);
+#endif
 static int xf16_board_camera_power_prepare(void);
 static void xf16_board_camera_power_down(void);
 
@@ -138,6 +144,7 @@ static CAMERA_Cfg camera_cfg = {
 	.sensor_func.ioctl = NULL,
 };
 
+#ifndef XF16CAM_KEMENT
 /* XF16 board-specific camera rail and control-pin preparation. */
 __xip_text
 static void xf16_release_camera_wakeup_hold(void)
@@ -160,14 +167,17 @@ static void xf16_camera_ctrl_prehold_low(void)
 	OS_MSleep(20);
 }
 
-__xip_text
+#endif
+
 __xip_text
 static int xf16_board_camera_power_prepare(void)
 {
+#ifndef XF16CAM_KEMENT
 	if (xf16cam_rail_acquire() != 0)
 		return -1;
 	xf16_release_camera_wakeup_hold();
 	xf16_camera_ctrl_prehold_low();
+#endif
 	return 0;
 }
 

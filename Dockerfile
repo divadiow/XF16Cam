@@ -51,7 +51,8 @@ RUN variant="$BUILD_VARIANT"; symbols=""; \
     case "$variant" in \
     ptz) ;; \
     no_ptz) symbols="$symbols -DNO_PTZ" ;; \
-    *) echo "Invalid BUILD_VARIANT: $BUILD_VARIANT (use ptz or no_ptz, optionally with _netlog)" >&2; exit 1 ;; \
+    kement) symbols="$symbols -DNO_PTZ -DXF16CAM_KEMENT" ;; \
+    *) echo "Invalid BUILD_VARIANT: $BUILD_VARIANT (use ptz, no_ptz or kement, optionally with _netlog)" >&2; exit 1 ;; \
     esac \
     && make -C project/example/xf16cam/gcc \
     CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" \

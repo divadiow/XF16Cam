@@ -350,6 +350,21 @@ void xf16cam_sensor_prepare_capture(void)
 		HAL_MODIFY_REG(CSI->CSI_CFG_REG, mask, desired);
 }
 
+#ifdef XF16CAM_KEMENT
+/* The factory selector at 0xcd4d8 pulses PA22 before the first ID read.
+ * Only probe with the line low. No A9 rail or reset-button setup here. */
+__xip_text __attribute__((noinline))
+static void xf16cam_kement_pulse(void)
+{
+	GPIO_InitParam param = { GPIOx_Pn_F1_OUTPUT, GPIO_DRIVING_LEVEL_1, GPIO_PULL_NONE };
+
+	HAL_GPIO_Init(GPIO_PORT_A, GPIO_PIN_22, &param);
+	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_HIGH);
+	OS_MSleep(10);
+	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_LOW);
+	OS_MSleep(10);
+}
+#else
 __xip_text
 static void xf16cam_sensor_control(const SENSOR_ConfigParam *cfg, GPIO_PinState state)
 {
@@ -362,6 +377,7 @@ static void xf16cam_sensor_control(const SENSOR_ConfigParam *cfg, GPIO_PinState 
 	HAL_GPIO_WritePin(cfg->pwcfg.Pwdn_Port, cfg->pwcfg.Pwdn_Pin, state);
 	OS_MSleep(XF16CAM_SENSOR_SETTLE_MS);
 }
+#endif
 
 __xip_text
 static HAL_Status xf16cam_sccb_init(I2C_ID bus)
@@ -380,10 +396,15 @@ static HAL_Status xf16cam_sccb_init(I2C_ID bus)
 __xip_text
 static void xf16cam_sensor_power_cycle(const SENSOR_ConfigParam *cfg)
 {
+#ifdef XF16CAM_KEMENT
+	(void)cfg;
+	xf16cam_kement_pulse();
+#else
 	HAL_GPIO_WritePin(cfg->pwcfg.Pwdn_Port, cfg->pwcfg.Pwdn_Pin, GPIO_PIN_LOW);
 	OS_MSleep(10);
 	HAL_GPIO_WritePin(cfg->pwcfg.Pwdn_Port, cfg->pwcfg.Pwdn_Pin, GPIO_PIN_HIGH);
 	OS_MSleep(10);
+#endif
 }
 
 static HAL_Status xf16cam_sensor_write_table(I2C_ID bus,
@@ -508,7 +529,12 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 __xip_text
 HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 {
+#ifdef XF16CAM_KEMENT
+	const unsigned int phases = 1;
+#else
 	static const GPIO_PinState control_states[] = { GPIO_PIN_HIGH, GPIO_PIN_LOW };
+	const unsigned int phases = sizeof(control_states) / sizeof(control_states[0]);
+#endif
 	I2C_ID bus;
 	uint8_t chip_id = 0;
 	unsigned int phase;
@@ -521,8 +547,12 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 	g_output_width = 0;
 	g_output_height = 0;
 
-	for (phase = 0; phase < sizeof(control_states) / sizeof(control_states[0]); ++phase) {
+	for (phase = 0; phase < phases; ++phase) {
+#ifdef XF16CAM_KEMENT
+		xf16cam_kement_pulse();
+#else
 		xf16cam_sensor_control(cfg, control_states[phase]);
+#endif
 		if (xf16cam_sccb_init(bus) != HAL_OK)
 			return HAL_ERROR;
 		for (index = 0; index < sizeof(g_sensors) / sizeof(g_sensors[0]); ++index) {

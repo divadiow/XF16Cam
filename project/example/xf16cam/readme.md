@@ -24,7 +24,7 @@ browser MJPEG or RTSP for up to three viewers without PSRAM.
   configuration as the web page and reboots without exposing the password.
 - The serial `upgrade` command is an unconditional last-resort BootROM handoff;
   it remains available even if media, storage, or configuration state is stuck.
-- `ptz_netlog` / `no_ptz_netlog` builds (`XF16CAM_NETLOG`) mirror the whole
+- `ptz_netlog`, `kement_netlog` / `no_ptz_netlog` builds (`XF16CAM_NETLOG`) mirror the whole
   console to a UDP broadcast on port 5514 and to `GET /api/log`, for boards
   whose serial pins are not reachable. Run `python tools/xf16cam/udplog.py`
   on a PC in the same network to receive it; the UART output is unchanged.

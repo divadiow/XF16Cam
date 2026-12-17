@@ -26,11 +26,11 @@ jobs:
     timeout-minutes: 20
     strategy:
       matrix:
-        build_variant: [no_ptz, ptz, no_ptz_netlog, ptz_netlog]
+        build_variant: [no_ptz, ptz, no_ptz_netlog, ptz_netlog, kement, kement_netlog]
     env:
       BUILD_VARIANT: ${{ matrix.build_variant }}
       # _netlog adds XF16CAM_NETLOG, the UDP console mirror.
-      PRJ_EXTRA_SYMBOLS: ${{ startsWith(matrix.build_variant, 'no_ptz') && '-DNO_PTZ ' || '' }}${{ endsWith(matrix.build_variant, '_netlog') && '-DXF16CAM_NETLOG' || '' }}
+      PRJ_EXTRA_SYMBOLS: ${{ startsWith(matrix.build_variant, 'kement') && '-DNO_PTZ -DXF16CAM_KEMENT ' || startsWith(matrix.build_variant, 'no_ptz') && '-DNO_PTZ ' || '' }}${{ endsWith(matrix.build_variant, '_netlog') && '-DXF16CAM_NETLOG' || '' }}
 
     steps:
       - name: Check out source
@@ -65,13 +65,18 @@ jobs:
       - name: Check critical code placement
         shell: bash
         run: |
-          if [[ "$BUILD_VARIANT" == no_ptz* ]]; then
-            board=(--require-sram xf16cam_power_hibernate --require-absent xf16cam_ptz_init)
+          if [[ "$BUILD_VARIANT" == kement* ]]; then
+            board=(--camera-board kement --require-xip xf16cam_kement_pulse --require-absent xf16cam_ptz_init
+                   --require-absent xf16cam_power_hibernate --require-absent xf16cam_audio_task
+                   --require-absent board_sdcard_init --require-absent board_soundcard_init)
+          elif [[ "$BUILD_VARIANT" == no_ptz* ]]; then
+            board=(--camera-board a9 --require-absent xf16cam_kement_pulse --require-sram xf16cam_power_hibernate --require-absent xf16cam_ptz_init)
           else
-            board=(--require-xip xf16cam_ptz_init --require-absent xf16cam_power_hibernate)
+            board=(--camera-board ptz --require-absent xf16cam_kement_pulse --require-xip xf16cam_ptz_init --require-absent xf16cam_power_hibernate)
           fi
           python3 tools/xf16cam/check_symbol_placement.py \
             --elf project/example/xf16cam/gcc/xf16cam.axf \
+            --xip-bin project/example/xf16cam/image/xr872/app_xip.bin \
             --require-sram xf16cam_http_flash_info \
             --require-sram xf16cam_http_ota \
             "${board[@]}" \
