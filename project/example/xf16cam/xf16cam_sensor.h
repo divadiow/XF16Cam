@@ -16,6 +16,7 @@ const char *xf16cam_sensor_name(void);
 /* Packed 1E/3A/3D reset values, or -1 if any read failed. */
 int xf16cam_sensor_ov_defaults(void);
 const char *xf16cam_sensor_ov_path(void);
+void xf16cam_ov_adjust_jpeg(uint8_t *header, uint32_t size);
 #endif
 int xf16cam_sensor_available(void);
 uint16_t xf16cam_sensor_width(void);

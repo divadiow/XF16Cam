@@ -347,6 +347,26 @@ const char *xf16cam_sensor_ov_path(void)
 	return g_ov_high ? "PA22 high" : "PA22 low";
 }
 
+/* The XR872 reuses its JPEG header. Scale only the decoder's chroma
+ * quantisers to soften colour casts without another frame buffer. Match
+ * the SDK's quality-60 DQT prefix so reusing a frame cannot compound it.
+ * Leave other header layouts, qualities and sensors untouched. */
+__xip_text
+void xf16cam_ov_adjust_jpeg(uint8_t *header, uint32_t size)
+{
+	static const uint8_t prefix[] = { 0xff, 0xdb, 0, 67, 1, 14, 14, 14, 19, 17, 19 };
+	/* SOI + APP0 + luminance DQT, then five bytes before chroma values. */
+	const unsigned int offset = 2 + 18 + 69;
+	uint8_t *q;
+
+	if (!header || size < offset + 5 + 64 || !xf16cam_sensor_ov_path() ||
+	    memcmp(header + offset, prefix, sizeof(prefix)) != 0)
+		return;
+	q = header + offset + 5;
+	for (unsigned int i = 0; i < 64; ++i)
+		q[i] = (3U * q[i] + 2U) / 4U;
+}
+
 __xip_text
 int xf16cam_sensor_ov_defaults(void)
 {
@@ -593,6 +613,16 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 		HAL_I2C_DeInit(bus);
 		return HAL_ERROR;
 	}
+#ifdef XF16CAM_KEMENT
+	if (g_selected->table == xf16cam_ov7670_table) {
+		/* Compress highlights slightly while retaining automatic exposure. */
+		static const uint8_t tone[] = { 0x56, 0x39, 0x55, 0x84 };
+		if (xf16cam_sensor_write_table(bus, g_selected, tone, sizeof(tone), 1) != HAL_OK) {
+			HAL_I2C_DeInit(bus);
+			return HAL_ERROR;
+		}
+	}
+#endif
 	if (settle_ms)
 		OS_MSleep(settle_ms);
 

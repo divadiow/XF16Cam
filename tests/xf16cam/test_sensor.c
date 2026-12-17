@@ -150,10 +150,25 @@ int main(void)
 {
 	assert(probe(0x73) == HAL_OK);
 	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
-	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
 #ifdef XF16CAM_KEMENT
+	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 + 2);
+	assert(regs[0x56] == 0x39 && regs[0x55] == 0x84 && regs[0x13] == 0xe7);
+	uint8_t header[623] = {0}, saved[623];
+	const uint8_t dqt[] = {0xff, 0xdb, 0, 67, 1, 14, 14, 14, 19, 17, 19};
+	memcpy(header + 89, dqt, sizeof(dqt));
+	memset(header + 100, 79, 58);
+	memcpy(saved, header, sizeof(saved));
+	xf16cam_ov_adjust_jpeg(header, 157);
+	assert(!memcmp(header, saved, sizeof(saved)));
+	xf16cam_ov_adjust_jpeg(header, sizeof(header));
+	assert(!memcmp(header, saved, 94) && !memcmp(header + 158, saved + 158, 465));
+	assert(header[94] == 11 && header[157] == 59);
+	memcpy(saved, header, sizeof(saved));
+	xf16cam_ov_adjust_jpeg(header, sizeof(header));
+	assert(!memcmp(header, saved, sizeof(saved)));
 	assert(pulse == 2 && regs[0x15] == 0x02);
 #else
+	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
 	assert(regs[0x15] == 0x00);
 #endif
 	assert(regs[0x12] == 0 && !(regs[0x3a] & 8) && !(regs[0x3d] & 2));
@@ -167,7 +182,7 @@ int main(void)
 #ifdef XF16CAM_KEMENT
 	config.reserved = XF16CAM_OV7675_TAG;
 	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7675"));
-	assert(writes == XF16CAM_OV7675_TABLE_SIZE / 2);
+	assert(writes == XF16CAM_OV7675_TABLE_SIZE / 2 + 2 && regs[0x56] == 0x39);
 	assert(regs[0x12] == 0 && regs[0x15] == 0x02 && regs[0x11] == 0x80);
 	assert(regs[0x1e] == 0x07 && regs[0x32] == 0xbf && regs[0x71] == 0x35);
 	assert(regs[0x24] == 0x75 && regs[0x25] == 0x63 && regs[0x26] == 0xa5);
@@ -201,7 +216,7 @@ int main(void)
 	assert(probe(0x73) == HAL_OK && pulse == 4);
 	assert(xf16cam_sensor_ov_defaults() == -1);
 	assert(!strcmp(xf16cam_sensor_ov_path(), "PA22 high"));
-	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 && regs[0x15] == 0x02);
+	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 + 2 && regs[0x15] == 0x02);
 	assert(probe(0x91) == HAL_ERROR && pulse == 5 && !writes);
 	assert(probe(0) == HAL_ERROR && pulse == 5 && !writes);
 	fail_reset = 1;

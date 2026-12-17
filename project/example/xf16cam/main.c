@@ -469,6 +469,9 @@ static int xf16cam_capture_jpeg(CAMERA_JpegBuffInfo *info, uint8_t **jpeg,
 		return 1;
 	}
 	*jpeg = mem_mgmt.jpeg_buf[info->buff_index].addr - CAMERA_JPEG_HEADER_LEN;
+#ifdef XF16CAM_KEMENT
+	xf16cam_ov_adjust_jpeg(*jpeg, CAMERA_JPEG_HEADER_LEN);
+#endif
 	*jpeg_len = info->size + CAMERA_JPEG_HEADER_LEN;
 	++g_media_info.frames;
 	xf16cam_diag_note(DIAG_FRAME, OS_TicksToMSecs(OS_GetTicks()));
