@@ -189,6 +189,12 @@ int main(void)
 	assert(probe(0x73) == HAL_OK && !memcmp(standard, regs, sizeof(regs)));
 	assert(xf16cam_sensor_ov_defaults() == 0x010d88);
 	assert(!strcmp(xf16cam_sensor_name(), "OV7670 Fast"));
+	assert(xf16cam_ov_settings(0xff) == 0);
+	config.reserved = XF16CAM_OV_ROTATE | XF16CAM_OV_FAST_TAG;
+	standard[0x1e] = 0x37;
+	assert(probe(0x73) == HAL_OK && !memcmp(standard, regs, sizeof(regs)));
+	config.reserved = XF16CAM_OV_ROTATE;
+	assert(probe(0x73) == HAL_OK && regs[0x1e] == 0x37 && regs[0x11] == 1);
 	defaults = -1;
 	config.reserved = 0;
 	high_only = 1;
@@ -201,8 +207,8 @@ int main(void)
 	fail_reset = 1;
 	assert(probe(0x73) == HAL_ERROR && pulse == 5 && !xf16cam_sensor_available());
 	fail_reset = 0;
-	config.reserved = XF16CAM_OV7675_TAG;
-	assert(probe(0x73) == HAL_OK && pulse == 4 && !strcmp(xf16cam_sensor_name(), "OV7675"));
+	config.reserved = XF16CAM_OV7675_TAG | XF16CAM_OV_ROTATE;
+	assert(probe(0x73) == HAL_OK && regs[0x1e] == 0x37 && pulse == 4 && !strcmp(xf16cam_sensor_name(), "OV7675"));
 	high_only = 0;
 #endif
 	assert(probe(0x91) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7690"));

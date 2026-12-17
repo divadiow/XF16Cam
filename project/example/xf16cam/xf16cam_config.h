@@ -44,7 +44,13 @@ int xf16cam_config_save_resolution(XF16CamResolution resolution);
 /* Schema 2 byte 11. Zero and unknown tags retain standard timing. */
 #define XF16CAM_OV_FAST_TAG 0x46
 #define XF16CAM_OV7675_TAG 0x75
-int xf16cam_config_select_ov_profile(uint8_t tag);
+#define XF16CAM_OV_ROTATE 0x80
+static inline uint8_t xf16cam_ov_settings(uint8_t saved)
+{
+	uint8_t tag = saved & ~XF16CAM_OV_ROTATE;
+	return tag == 0 || tag == XF16CAM_OV_FAST_TAG || tag == XF16CAM_OV7675_TAG ? saved : 0;
+}
+int xf16cam_config_select_ov_profile(uint8_t tag, int rotation);
 #endif
 int xf16cam_update_begin(void);
 void xf16cam_update_end(void);

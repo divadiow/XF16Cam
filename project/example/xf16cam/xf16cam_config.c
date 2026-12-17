@@ -248,7 +248,7 @@ _Static_assert(offsetof(XF16CamConfig, reserved) == 11, "Profile byte moved");
 /* Claim the reboot under the same lock as the save, so OTA cannot start
  * between the settings write and the HTTP response. */
 __xip_text
-int xf16cam_config_select_ov_profile(uint8_t tag)
+int xf16cam_config_select_ov_profile(uint8_t tag, int rotation)
 {
 	XF16CamConfig config;
 	int result = -1;
@@ -257,7 +257,13 @@ int xf16cam_config_select_ov_profile(uint8_t tag)
 		return -1;
 	if (!g_update_active) {
 		config = *xf16cam_config_get();
-		config.reserved = tag;
+		/* A profile change preserves mounting orientation and vice versa. */
+		uint8_t saved = xf16cam_ov_settings(config.reserved);
+		if (rotation < 0)
+			config.reserved = tag | (saved & XF16CAM_OV_ROTATE);
+		else
+			config.reserved = (saved & ~XF16CAM_OV_ROTATE) |
+			                  (rotation ? XF16CAM_OV_ROTATE : 0);
 		if (config.reserved == xf16cam_config_get()->reserved ||
 		    xf16cam_config_write(&config) == 0) {
 			g_update_active = 1;

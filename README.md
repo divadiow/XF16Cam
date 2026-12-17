@@ -79,21 +79,24 @@ low and the T18 needed the high retry. Neither observation identifies
 the chip. From 0.17.31 **Live** shows the raw 1E/3A/3D values instead
 of guessing a model. Choose a profile by the picture it produces.
 
-| Live setting | When to use it |
-| --- | --- |
-| Standard (OV7670) | Start here. Both modules produced video. |
-| Try fast clock | Keeps standard colour and orientation settings and bypasses the clock divider. This can darken the image in low light. |
-| Try tuned OV7675 | Uses the Kement OV7675 table with corrected clock polarity, orientation and exposure targets. Tested on the T15. |
+Both modules use the same OV driver. From 0.17.33 the Live page names
+the profiles by use. Existing selections and API values still work.
 
-The original factory OV7675 table in 0.17.28 through 0.17.30 could give
-no frames on the T15 or rotated video on the T18. Version 0.17.31 applies
-the correction to saved OV7675 selections too. On the T15, both Fast and
-Tuned delivered about 15 fps over MJPEG at 640x480 and 320x240.
+| Live profile | Previous name | When to use it |
+| --- | --- | --- |
+| Standard | OV7670 | Start here for dim scenes. The slower frame rate can show more shadow detail. |
+| Fast | OV7670 Fast | Try this for motion and everyday use. Both tested modules delivered usable video. |
+| Tuned | OV7675 | Alternative exposure and colour tuning. It can look sharper in good light but lose shadow detail. |
 
-Each change saves the setting and reboots. If the picture disappears,
-open **Live** and choose **Restore standard**. This works even when video
-fails. To compare modules, report the reset values, PA22 level, profile,
-resolution and ribbon marking.
+If the picture is upside down, choose **Rotate 180 degrees** on Live.
+Rotation applies to both MJPEG and RTSP and persists across profile changes.
+Use **Undo rotation** to reverse it. Each change saves the setting and
+reboots. If video stops after a profile change, choose **Standard**.
+
+Version 0.17.31 corrected the OV7675 table's clock polarity, orientation
+and exposure targets. On the T15, Fast and Tuned delivered about 15 fps
+over MJPEG at 640x480 and 320x240. The right orientation depends on how
+the camera is mounted.
 
 If no sensor matches, changing profiles cannot bypass detection. Collect
 the SCCB lines from UART or the network log. From 0.17.29, Kement

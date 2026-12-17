@@ -335,6 +335,7 @@ static const XF16CamSensor *g_selected;
 /* OV7670 and OV7675 both report 76:73. Latch the requested tuning only
  * after that match. It must never override OV7690 or a failed probe. */
 static uint8_t g_ov_profile;
+static int g_ov_rotate;
 static int g_ov_high;
 static int g_ov_defaults = -1;
 
@@ -514,6 +515,8 @@ static HAL_Status xf16cam_sensor_write_table(I2C_ID bus,
 		int delay;
 
 #ifdef XF16CAM_KEMENT
+		if (sensor->table == xf16cam_ov7670_table && reg == 0x1e && g_ov_rotate)
+			value ^= 0x30; /* MVFP mirror + vertical flip, before JPEG encoding. */
 		if (table == xf16cam_ov7670_table && reg == 0x11 &&
 		    g_ov_profile == XF16CAM_OV_FAST_TAG)
 			value = 0x80; /* Bypass CLKRC divider, keep standard sync and colour. */
@@ -644,9 +647,11 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 
 				g_selected = &g_sensors[index];
 #ifdef XF16CAM_KEMENT
+				uint8_t saved = g_selected->table == xf16cam_ov7670_table ?
+				                xf16cam_ov_settings(xf16cam_config_get()->reserved) : 0;
 				g_ov_high = phase;
-				g_ov_profile = g_selected->table == xf16cam_ov7670_table ?
-				               xf16cam_config_get()->reserved : 0;
+				g_ov_rotate = saved & XF16CAM_OV_ROTATE;
+				g_ov_profile = saved & ~XF16CAM_OV_ROTATE;
 #endif
 				g_output_width = g_selected->output_width;
 				g_output_height = g_selected->output_height;
