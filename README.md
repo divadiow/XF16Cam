@@ -73,17 +73,22 @@ On Kement, **Live** shows the OV ID, the PA22 level that worked and
 the active profile. A successful read of `76:73` fits both models.
 The profile name in `/api/system` describes the settings in use.
 
-From 0.17.30, XF16Cam reads registers 1E and 3A just after sensor reset.
-The [OV7675 datasheet](https://akizukidenshi.com/goodsaffix/ov7675.pdf#page=41)
-lists 01/0D. The [older OV7670 datasheet](https://www.olimex.com/Products/Components/Camera/CAMERA-OV7670/resources/OV7670.pdf#page=14)
-lists 00/0C. These writable defaults are clues. Neither they nor the PA22
-level prove the model, so neither changes the profile automatically.
+Both the YXK-T15 marked 7675 and the YXK-T18 marked 7670 reported
+`01/0D` at registers 1E and 3A after reset. The T15 responded with PA22
+low and the T18 needed the high retry. Neither observation identifies
+the chip. From 0.17.31 **Live** shows the raw 1E/3A/3D values instead
+of guessing a model. Choose a profile by the picture it produces.
 
 | Live setting | When to use it |
 | --- | --- |
-| Standard (OV7670) | Start here. Both tested Kement modules produced video. |
+| Standard (OV7670) | Start here. Both modules produced video. |
 | Try fast clock | Keeps standard colour and orientation settings and bypasses the clock divider. This can darken the image in low light. |
-| Try factory OV7675 | Experimental. One module produced a blue-tinted, rotated picture and another delivered no frames. |
+| Try tuned OV7675 | Uses the Kement OV7675 table with corrected clock polarity, orientation and exposure targets. Tested on the T15. |
+
+The original factory OV7675 table in 0.17.28 through 0.17.30 could give
+no frames on the T15 or rotated video on the T18. Version 0.17.31 applies
+the correction to saved OV7675 selections too. On the T15, both Fast and
+Tuned delivered about 15 fps over MJPEG at 640x480 and 320x240.
 
 Each change saves the setting and reboots. If the picture disappears,
 open **Live** and choose **Restore standard**. This works even when video

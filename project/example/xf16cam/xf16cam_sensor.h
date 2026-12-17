@@ -13,7 +13,8 @@ void xf16cam_sensor_prepare_capture(void);
 void xf16cam_sensor_switch_cam_sensor_mode(int night_mode);
 const char *xf16cam_sensor_name(void);
 #ifdef XF16CAM_KEMENT
-const char *xf16cam_sensor_ov_defaults(void);
+/* Packed 1E/3A/3D reset values, or -1 if any read failed. */
+int xf16cam_sensor_ov_defaults(void);
 const char *xf16cam_sensor_ov_path(void);
 #endif
 int xf16cam_sensor_available(void);

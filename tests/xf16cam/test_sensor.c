@@ -79,11 +79,11 @@ int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, ui
 	assert(bus == I2C0_ID);
 #ifdef XF16CAM_KEMENT
 	assert((pulse == 2 || pulse == 4) && elapsed >= 20);
-	if (writes && addr == 0x21 && (reg == 0x1e || reg == 0x3a)) {
+	if (writes && addr == 0x21 && (reg == 0x1e || reg == 0x3a || reg == 0x3d)) {
 		assert(writes == 1 && elapsed >= 50);
 		if (defaults < 0)
 			return 0;
-		*value = reg == 0x1e ? defaults : 0x0c + defaults;
+		*value = reg == 0x1e ? defaults : reg == 0x3a ? 0x0c + defaults : 0x88;
 		return 1;
 	}
 	if (pulse == 4)
@@ -168,7 +168,9 @@ int main(void)
 	config.reserved = XF16CAM_OV7675_TAG;
 	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7675"));
 	assert(writes == XF16CAM_OV7675_TABLE_SIZE / 2);
-	assert(regs[0x12] == 0 && regs[0x15] == 0x12 && regs[0x11] == 0x80);
+	assert(regs[0x12] == 0 && regs[0x15] == 0x02 && regs[0x11] == 0x80);
+	assert(regs[0x1e] == 0x07 && regs[0x32] == 0xbf && regs[0x71] == 0x35);
+	assert(regs[0x24] == 0x75 && regs[0x25] == 0x63 && regs[0x26] == 0xa5);
 	assert(regs[0x3d] == 0xc3 && regs[0x79] == 0x26 && regs[0x95] == 0x12);
 	assert(elapsed >= 1000);
 	assert(!xf16cam_sensor_configure_camera(320, 240) && scaled == 1);
@@ -176,7 +178,7 @@ int main(void)
 	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
 	config.reserved = 0xff;
 	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7670"));
-	assert(!strcmp(xf16cam_sensor_ov_defaults(), "OV7670-like (00/0C)"));
+	assert(xf16cam_sensor_ov_defaults() == 0x000c88);
 	assert(!strcmp(xf16cam_sensor_ov_path(), "PA22 low"));
 	uint8_t standard[256];
 	memcpy(standard, regs, sizeof(regs));
@@ -185,13 +187,13 @@ int main(void)
 	defaults = 1;
 	config.reserved = XF16CAM_OV_FAST_TAG;
 	assert(probe(0x73) == HAL_OK && !memcmp(standard, regs, sizeof(regs)));
-	assert(!strcmp(xf16cam_sensor_ov_defaults(), "OV7675-like (01/0D)"));
+	assert(xf16cam_sensor_ov_defaults() == 0x010d88);
 	assert(!strcmp(xf16cam_sensor_name(), "OV7670 Fast"));
 	defaults = -1;
 	config.reserved = 0;
 	high_only = 1;
 	assert(probe(0x73) == HAL_OK && pulse == 4);
-	assert(!strcmp(xf16cam_sensor_ov_defaults(), "Unconfirmed"));
+	assert(xf16cam_sensor_ov_defaults() == -1);
 	assert(!strcmp(xf16cam_sensor_ov_path(), "PA22 high"));
 	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 && regs[0x15] == 0x02);
 	assert(probe(0x91) == HAL_ERROR && pulse == 5 && !writes);

@@ -336,7 +336,7 @@ static const XF16CamSensor *g_selected;
  * after that match. It must never override OV7690 or a failed probe. */
 static uint8_t g_ov_profile;
 static int g_ov_high;
-static const char *g_ov_defaults;
+static int g_ov_defaults = -1;
 
 __xip_text
 const char *xf16cam_sensor_ov_path(void)
@@ -347,28 +347,25 @@ const char *xf16cam_sensor_ov_path(void)
 }
 
 __xip_text
-const char *xf16cam_sensor_ov_defaults(void)
+int xf16cam_sensor_ov_defaults(void)
 {
-	return g_ov_defaults ? g_ov_defaults : "Unconfirmed";
+	return g_ov_defaults;
 }
 
-/* Sample writable defaults after COM7 reset, before tuning. These are
- * clues about the revision, never a reason to change profiles. */
+/* Both T15 and T18 report 01/0D. Keep these as diagnostics only. */
 __xip_text
 static void xf16cam_ov_read_defaults(I2C_ID bus)
 {
-	uint8_t mvfp = 0, tslb = 0;
+	uint8_t mvfp = 0, tslb = 0, com13 = 0;
 
-	g_ov_defaults = NULL;
+	g_ov_defaults = -1;
 	if (HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x1e, &mvfp) != 1 ||
-	    HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x3a, &tslb) != 1)
+	    HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x3a, &tslb) != 1 ||
+	    HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x3d, &com13) != 1)
 		return;
-	if (mvfp == 0x01 && tslb == 0x0d)
-		g_ov_defaults = "OV7675-like (01/0D)";
-	else if (mvfp == 0x00 && tslb == 0x0c)
-		g_ov_defaults = "OV7670-like (00/0C)";
-	printf("xf16cam camera: PA22 %s reset 1e/3a=%02x/%02x\n",
-	       g_ov_high ? "high" : "low", mvfp, tslb);
+	g_ov_defaults = (mvfp << 16) | (tslb << 8) | com13;
+	printf("xf16cam camera: PA22 %s reset 1e/3a/3d=%02x/%02x/%02x\n",
+	       g_ov_high ? "high" : "low", mvfp, tslb, com13);
 }
 
 __xip_text

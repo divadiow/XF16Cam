@@ -515,8 +515,16 @@ static void xf16cam_http_page(int fd)
 	if (ov_path) {
 		XF16CAM_HTTP_SEND_LITERAL(fd, "OV 76:73 (");
 		xf16cam_http_send_text(fd, ov_path);
-		XF16CAM_HTTP_SEND_LITERAL(fd, ")</span><b>Reset defaults</b><span>");
-		xf16cam_http_send_text(fd, xf16cam_sensor_ov_defaults());
+		XF16CAM_HTTP_SEND_LITERAL(fd, ")</span><b>Reset 1E/3A/3D</b><span>");
+		int reset = xf16cam_sensor_ov_defaults();
+		if (reset < 0) {
+			XF16CAM_HTTP_SEND_LITERAL(fd, "Unavailable");
+		} else {
+			length = XF16CAM_XIP_FORMAT(dynamic, sizeof(dynamic), "%02X/%02X/%02X",
+			                           (unsigned)reset >> 16, ((unsigned)reset >> 8) & 255,
+			                           (unsigned)reset & 255);
+			xf16cam_http_send_all(fd, dynamic, length);
+		}
 		XF16CAM_HTTP_SEND_LITERAL(fd, "</span><b>Profile</b><span>");
 	}
 #endif
@@ -542,10 +550,10 @@ static void xf16cam_http_page(int fd)
 			"<button name=profile value=fast>Try fast clock</button>");
 	if (config->reserved != XF16CAM_OV7675_TAG)
 		XF16CAM_HTTP_SEND_LITERAL(fd,
-			"<button name=profile value=ov7675>Try factory OV7675</button>");
+			"<button name=profile value=ov7675>Try tuned OV7675</button>");
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 		"</form><small>Changing the OV profile reboots. Fast keeps standard colours and orientation. "
-		"If video stops, restore standard. Reset values suggest a model but cannot prove it.</small>");
+		"If video stops, restore standard. Profile names describe settings. The exact OV model is unknown.</small>");
 #endif
 	if (xf16cam_sensor_supports_vga()) {
 		if (xf16cam_sensor_width() == 640)
