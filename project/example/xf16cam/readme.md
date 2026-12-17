@@ -162,6 +162,22 @@ and uptime. A watchdog reset during testing is a failure even if the next
 connection succeeds. Repeat with the SD card mounted and ejected to cover
 both states of the shared camera rail.
 
+### Two browser viewers
+
+Select web mode and close the camera page so it releases its stream.
+Run the following with your camera's address.
+
+```sh
+python3 tools/xf16cam/check_mjpeg.py 192.168.4.1 --cycles 30 --timeout 3
+```
+
+One viewer keeps reading while the other repeatedly opens a stream, reads
+one JPEG and disconnects. The test checks frame boundaries, declared lengths
+and JPEG markers. It reports the median and longest successful first-frame
+times. A timeout fails the test even if the camera reports no capture errors.
+The timeout is in seconds. Keep the same sensor, resolution and network
+when comparing firmware builds.
+
 ## Checking Wi-Fi stability
 
 Open Network and reload the page to refresh signal strength and channel.

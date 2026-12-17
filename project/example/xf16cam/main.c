@@ -471,6 +471,17 @@ const XF16CamMediaInfo *xf16cam_media_info(void)
 	return &g_media_info;
 }
 
+/* FreeRTOS can let a sender retake the mutex before a waiting worker
+ * of equal priority runs. Give that worker a turn after the JPEG is
+ * fully sent. A lone viewer needs no extra scheduling point. */
+__xip_text
+static void xf16cam_release_frame(void)
+{
+	OS_MutexUnlock(&g_capture_lock);
+	if (xf16cam_media_active_clients() > 1)
+		OS_ThreadYield();
+}
+
 static int xf16cam_mjpeg_stream(int fd)
 {
 	static const char response[] =
@@ -496,7 +507,7 @@ static int xf16cam_mjpeg_stream(int fd)
 			break;
 		capture = xf16cam_capture_jpeg(&info, &jpeg, &jpeg_len);
 		if (capture != 0) {
-			OS_MutexUnlock(&g_capture_lock);
+			xf16cam_release_frame();
 			if (capture < 0)
 				break;
 			continue;
@@ -511,7 +522,7 @@ static int xf16cam_mjpeg_stream(int fd)
 		         xf16cam_send_all(fd, jpeg, jpeg_len) != 0 ||
 		         (eoi_len != 0 && xf16cam_send_all(fd, eoi, eoi_len) != 0) ||
 		         xf16cam_send_all(fd, "\r\n", 2) != 0;
-		OS_MutexUnlock(&g_capture_lock);
+		xf16cam_release_frame();
 		if (failed)
 			break;
 	}
@@ -966,13 +977,13 @@ static int xf16cam_stream_client(int fd, const char *ip)
 			break;
 		capture = xf16cam_capture_jpeg(&info, &jpeg, &jpeg_len);
 		if (capture != 0) {
-			OS_MutexUnlock(&g_capture_lock);
+			xf16cam_release_frame();
 			if (capture < 0)
 				break;
 			continue;
 		}
 		if (xf16cam_parse_jpeg(jpeg, jpeg_len, &jpg) != 0) {
-			OS_MutexUnlock(&g_capture_lock);
+			xf16cam_release_frame();
 			printf("xf16cam invalid jpeg: index=%u len=%lu\n",
 			       info.buff_index, (unsigned long)jpeg_len);
 			continue;
@@ -980,15 +991,15 @@ static int xf16cam_stream_client(int fd, const char *ip)
 		if (session.audio_setup &&
 		    xf16cam_send_rtp_audio(fd, &audio_sequence, &audio_cursor,
 		                             session.audio_channel) != 0) {
-			OS_MutexUnlock(&g_capture_lock);
+			xf16cam_release_frame();
 			break;
 		}
 		if (xf16cam_send_rtp_jpeg(fd, &jpg, &sequence, timestamp,
 		                            session.video_channel) != 0) {
-			OS_MutexUnlock(&g_capture_lock);
+			xf16cam_release_frame();
 			break;
 		}
-		OS_MutexUnlock(&g_capture_lock);
+		xf16cam_release_frame();
 		timestamp = OS_TicksToMSecs(OS_GetTicks()) * 90U;
 		if (session.audio_setup &&
 		    xf16cam_send_rtp_audio(fd, &audio_sequence, &audio_cursor,

@@ -10,3 +10,4 @@ trap 'rm -rf "$out"' EXIT
     "$app/xf16cam_rtsp_parser.c" -o "$out/test_rtsp"
 "$out/test_rtsp"
 python3 tests/xf16cam/test_image_budget.py
+PYTHONPATH=tools/xf16cam python3 -B tests/xf16cam/test_mjpeg.py
