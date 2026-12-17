@@ -162,6 +162,26 @@ and uptime. A watchdog reset during testing is a failure even if the next
 connection succeeds. Repeat with the SD card mounted and ejected to cover
 both states of the shared camera rail.
 
+## Checking Wi-Fi stability
+
+Open Network and reload the page to refresh signal strength and channel.
+A reading of -45 dBm is stronger than -75 dBm. Disconnects count lost
+associations since boot, excluding failed attempts to join. An HTTP timeout
+alone does not tell you whether the camera lost its Wi-Fi connection.
+
+Run this from the repository root with the camera's IP address.
+
+```sh
+python tools/xf16cam/soak_wifi.py 192.168.1.105 --hours 24 --web > wifi.jsonl
+```
+
+The script samples `/api/system` every 30 seconds. The optional `--web`
+checks JPEG markers every five minutes when web mode has no viewers.
+It saves no pictures. Compare gaps and HTTP errors with uptime, capture
+errors and `wifi.disconnects`. Check the router log for the same UTC times.
+The API returns `wifi: null` in setup AP mode or without a radio reading.
+A null disconnect count means event tracking is unavailable.
+
 ## Linux build
 
 The GitHub Actions workflow builds with Arm GNU Toolchain 8-2019-q3 on

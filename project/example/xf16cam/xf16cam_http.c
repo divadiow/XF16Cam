@@ -272,6 +272,42 @@ static void xf16cam_http_send_escaped(int fd, const uint8_t *text, size_t length
 	}
 }
 
+/* Use the associated AP, never a scan. The SDK's level is in dBm,
+ * whereas its rssi field represents SNR in half-decibels. */
+__xip_text
+__attribute__((noinline))
+static void xf16cam_http_wifi_stats(int fd, char *buf, size_t size, int json)
+{
+	wlan_sta_ap_t ap = {0};
+	int drops = xf16cam_net_disconnects();
+	char count[12];
+	int length;
+
+	if (xf16cam_net_mode() != XF16CAM_WIFI_STA ||
+	    wlan_sta_ap_info(&ap) != 0 || !ap.channel || ap.level >= 0) {
+		if (json)
+			XF16CAM_HTTP_SEND_LITERAL(fd, "\"wifi\":null,");
+		else if (xf16cam_net_mode() == XF16CAM_WIFI_STA)
+			XF16CAM_HTTP_SEND_LITERAL(fd, "<p>Wi-Fi signal unavailable</p>");
+		return;
+	}
+
+	if (drops >= 0)
+		XF16CAM_XIP_FORMAT(count, sizeof(count), "%d", drops);
+	if (json)
+		length = XF16CAM_XIP_FORMAT(buf, size,
+		         "\"wifi\":{\"rssi_dbm\":%d,\"channel\":%u,\"disconnects\":%s},",
+		         ap.level, (unsigned)ap.channel, drops < 0 ? "null" : count);
+	else
+		length = XF16CAM_XIP_FORMAT(buf, size,
+		         "<div class=grid><b>Signal at page load</b><span>%d dBm</span>"
+		         "<b>Channel</b><span>%u</span>"
+		         "<b>Disconnects since boot</b><span>%s</span></div>",
+		         ap.level, (unsigned)ap.channel, drops < 0 ? "Unavailable" : count);
+	if (length > 0 && (size_t)length < size)
+		xf16cam_http_send_all(fd, buf, length);
+}
+
 __xip_text
 __attribute__((noinline))
 static void xf16cam_http_page(int fd)
@@ -452,7 +488,9 @@ static void xf16cam_http_page(int fd)
 	xf16cam_http_send_all(fd, dynamic, length);
 
 	XF16CAM_HTTP_SEND_LITERAL(fd,
-	                  "<div id=network class=panel><section class='card wide'><h2>Wi-Fi setup</h2>"
+	                  "<div id=network class=panel><section class='card wide'><h2>Wi-Fi setup</h2>");
+	xf16cam_http_wifi_stats(fd, dynamic, sizeof(dynamic), 0);
+	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<p>Tap a scan result, or enter a hidden SSID.</p>"
 	                  "<button type=button id=scanButton onclick=scan()>Scan networks</button> <span id=scan aria-live=polite></span>"
 	                  "<div id=networks class=nets aria-live=polite></div>"
@@ -706,6 +744,7 @@ static void xf16cam_http_system_json(int fd)
 	                  temperature_text,
 	                  (unsigned long)sram_free_heap_size(),
 	                  (unsigned long)sram_minimum_ever_free_heap_size()));
+	xf16cam_http_wifi_stats(fd, body, sizeof(body), 1);
 
 	xf16cam_http_system_chunk(fd, body, sizeof(body),
 	                  XF16CAM_XIP_FORMAT(body, sizeof(body),

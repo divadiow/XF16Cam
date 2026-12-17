@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -21,6 +22,36 @@ static XF16CamWifiMode g_active_mode = XF16CAM_WIFI_AP;
 /* "XF16CAM-" plus six hex digits and the terminator. ethernetif copies this
  * into its own 32-byte buffer, so it can never be truncated on the way. */
 static char g_hostname[16];
+
+/* One writer on the system event task. Count only transitions from an
+ * established association, excluding failed joins and duplicate notices. */
+static volatile int g_disconnects = -1;
+
+__xip_text
+static void xf16cam_net_event(uint32_t event, uint32_t data, void *arg)
+{
+	static int associated;
+	(void)data;
+	(void)arg;
+	switch (EVENT_SUBTYPE(event)) {
+	case NET_CTRL_MSG_WLAN_CONNECTED:
+		associated = 1;
+		if (g_disconnects < 0)
+			g_disconnects = 0;
+		break;
+	case NET_CTRL_MSG_WLAN_DISCONNECTED:
+		if (associated && g_disconnects < INT_MAX)
+			++g_disconnects;
+		associated = 0;
+		break;
+	}
+}
+
+__xip_text
+int xf16cam_net_disconnects(void)
+{
+	return g_disconnects;
+}
 
 /*
  * Derive the DHCP hostname from the Wi-Fi MAC. That address is factory
@@ -111,6 +142,11 @@ static int xf16cam_net_start_sta(const XF16CamConfig *config)
 		printf("xf16cam Wi-Fi: STA mode switch failed\n");
 		return -1;
 	}
+	/* Registered once during boot. Diagnostics must never prevent a join. */
+	observer_base *observer = sys_callback_observer_create(CTRL_MSG_TYPE_NETWORK,
+	                             NET_CTRL_MSG_ALL, xf16cam_net_event, NULL);
+	if (observer && sys_ctrl_attach(observer) != 0)
+		sys_callback_observer_destroy(observer);
 	(void)wlan_sta_disable();
 	if (wlan_sta_set((uint8_t *)config->ssid, strlen(config->ssid),
 	                 (uint8_t *)config->psk) != 0 ||
