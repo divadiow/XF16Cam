@@ -510,6 +510,16 @@ static void xf16cam_http_page(int fd)
 	                  "<button type=button data-tab=system onclick=tab('system')>System</button></nav>"
 	                  "<div id=live class=panel><section class=card><h2>Camera</h2><div class=grid>"
 	                  "<b>Sensor</b><span>");
+#ifdef XF16CAM_KEMENT
+	const char *ov_path = xf16cam_sensor_ov_path();
+	if (ov_path) {
+		XF16CAM_HTTP_SEND_LITERAL(fd, "OV 76:73 (");
+		xf16cam_http_send_text(fd, ov_path);
+		XF16CAM_HTTP_SEND_LITERAL(fd, ")</span><b>Reset defaults</b><span>");
+		xf16cam_http_send_text(fd, xf16cam_sensor_ov_defaults());
+		XF16CAM_HTTP_SEND_LITERAL(fd, "</span><b>Profile</b><span>");
+	}
+#endif
 	xf16cam_http_send_text(fd, xf16cam_sensor_name());
 	length = XF16CAM_XIP_FORMAT(dynamic, sizeof(dynamic),
 	                  "</span><b>JPEG output</b><span>%s</span><b>Stream mode</b><span>%s</span>"
@@ -523,17 +533,19 @@ static void xf16cam_http_page(int fd)
 	xf16cam_http_send_all(fd, dynamic, length);
 #ifdef XF16CAM_KEMENT
 	/* Remain available even when setup fails so the user can revert. */
-	if (config->reserved == XF16CAM_OV7675_TAG)
+	XF16CAM_HTTP_SEND_LITERAL(fd, "<form method=post action=/api/ov-profile>");
+	if (config->reserved == XF16CAM_OV7675_TAG || config->reserved == XF16CAM_OV_FAST_TAG)
 		XF16CAM_HTTP_SEND_LITERAL(fd,
-			"<form method=post action=/api/ov-profile>"
-			"<button name=profile value=ov7670>Restore OV7670 profile</button></form>");
-	else
+			"<button name=profile value=ov7670>Restore standard</button>");
+	if (config->reserved != XF16CAM_OV_FAST_TAG)
 		XF16CAM_HTTP_SEND_LITERAL(fd,
-			"<form method=post action=/api/ov-profile>"
-			"<button name=profile value=ov7675>Try OV7675 profile</button></form>");
+			"<button name=profile value=fast>Try fast clock</button>");
+	if (config->reserved != XF16CAM_OV7675_TAG)
+		XF16CAM_HTTP_SEND_LITERAL(fd,
+			"<button name=profile value=ov7675>Try factory OV7675</button>");
 	XF16CAM_HTTP_SEND_LITERAL(fd,
-		"<small>OV7670 and OV7675 share ID 76:73. Changing the profile reboots. "
-		"The experimental OV7675 settings apply only to that ID.</small>");
+		"</form><small>Changing the OV profile reboots. Fast keeps standard colours and orientation. "
+		"If video stops, restore standard. Reset values suggest a model but cannot prove it.</small>");
 #endif
 	if (xf16cam_sensor_supports_vga()) {
 		if (xf16cam_sensor_width() == 640)
@@ -1377,11 +1389,14 @@ static int xf16cam_http_handle(int fd)
 #ifdef XF16CAM_KEMENT
 	} else if (strcmp(method, "POST") == 0 && strcmp(path, "/api/ov-profile") == 0) {
 		if (xf16cam_form_value(body, "profile", mode, sizeof(mode)) != 0 ||
-		    (strcmp(mode, "ov7670") != 0 && strcmp(mode, "ov7675") != 0)) {
+		    (strcmp(mode, "ov7670") != 0 && strcmp(mode, "ov7675") != 0 &&
+		     strcmp(mode, "fast") != 0)) {
 			XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "Invalid OV profile.");
 			return XF16CAM_HTTP_KEEP_RUNNING;
 		}
-		if (xf16cam_config_select_ov7675(strcmp(mode, "ov7675") == 0) != 0) {
+		uint8_t tag = strcmp(mode, "fast") == 0 ? XF16CAM_OV_FAST_TAG :
+		              strcmp(mode, "ov7675") == 0 ? XF16CAM_OV7675_TAG : 0;
+		if (xf16cam_config_select_ov_profile(tag) != 0) {
 			XF16CAM_HTTP_MESSAGE(fd, "500 Internal Server Error", "Could not save OV profile.");
 			return XF16CAM_HTTP_KEEP_RUNNING;
 		}

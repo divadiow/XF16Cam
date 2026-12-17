@@ -12,6 +12,10 @@ int xf16cam_sensor_configure_camera(uint16_t configured_width,
 void xf16cam_sensor_prepare_capture(void);
 void xf16cam_sensor_switch_cam_sensor_mode(int night_mode);
 const char *xf16cam_sensor_name(void);
+#ifdef XF16CAM_KEMENT
+const char *xf16cam_sensor_ov_defaults(void);
+const char *xf16cam_sensor_ov_path(void);
+#endif
 int xf16cam_sensor_available(void);
 uint16_t xf16cam_sensor_width(void);
 uint16_t xf16cam_sensor_height(void);

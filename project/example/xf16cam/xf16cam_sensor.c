@@ -334,7 +334,42 @@ static const XF16CamSensor *g_selected;
 #ifdef XF16CAM_KEMENT
 /* OV7670 and OV7675 both report 76:73. Latch the requested tuning only
  * after that match. It must never override OV7690 or a failed probe. */
-static int g_use_ov7675;
+static uint8_t g_ov_profile;
+static int g_ov_high;
+static const char *g_ov_defaults;
+
+__xip_text
+const char *xf16cam_sensor_ov_path(void)
+{
+	if (!g_selected || g_selected->table != xf16cam_ov7670_table)
+		return NULL;
+	return g_ov_high ? "PA22 high" : "PA22 low";
+}
+
+__xip_text
+const char *xf16cam_sensor_ov_defaults(void)
+{
+	return g_ov_defaults ? g_ov_defaults : "Unconfirmed";
+}
+
+/* Sample writable defaults after COM7 reset, before tuning. These are
+ * clues about the revision, never a reason to change profiles. */
+__xip_text
+static void xf16cam_ov_read_defaults(I2C_ID bus)
+{
+	uint8_t mvfp = 0, tslb = 0;
+
+	g_ov_defaults = NULL;
+	if (HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x1e, &mvfp) != 1 ||
+	    HAL_I2C_SCCB_Master_Receive_IT(bus, 0x21, 0x3a, &tslb) != 1)
+		return;
+	if (mvfp == 0x01 && tslb == 0x0d)
+		g_ov_defaults = "OV7675-like (01/0D)";
+	else if (mvfp == 0x00 && tslb == 0x0c)
+		g_ov_defaults = "OV7670-like (00/0C)";
+	printf("xf16cam camera: PA22 %s reset 1e/3a=%02x/%02x\n",
+	       g_ov_high ? "high" : "low", mvfp, tslb);
+}
 
 __xip_text
 static void xf16cam_log_id_pair(I2C_ID bus, uint8_t address, uint8_t first)
@@ -481,6 +516,11 @@ static HAL_Status xf16cam_sensor_write_table(I2C_ID bus,
 		int attempt;
 		int delay;
 
+#ifdef XF16CAM_KEMENT
+		if (table == xf16cam_ov7670_table && reg == 0x11 &&
+		    g_ov_profile == XF16CAM_OV_FAST_TAG)
+			value = 0x80; /* Bypass CLKRC divider, keep standard sync and colour. */
+#endif
 		if (reg == 0xff && value == 0xff)
 			return HAL_OK;
 		if (reg == 0xff && (value == 0xfe || value == 0xfd)) {
@@ -506,6 +546,11 @@ static HAL_Status xf16cam_sensor_write_table(I2C_ID bus,
 			    value == sensor->delay_value[delay])
 				OS_MSleep(sensor->delay_ms[delay]);
 		}
+#ifdef XF16CAM_KEMENT
+		if (offset == 0 && sensor->table == xf16cam_ov7670_table &&
+		    reg == 0x12 && value == 0x80)
+			xf16cam_ov_read_defaults(bus);
+#endif
 		if (offset == 0)
 			OS_MSleep(1);
 	}
@@ -535,7 +580,7 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 	uint16_t size = g_selected->table_size;
 	uint16_t settle_ms = g_selected->init_settle_ms;
 #ifdef XF16CAM_KEMENT
-	if (g_use_ov7675) {
+	if (g_ov_profile == XF16CAM_OV7675_TAG) {
 		table = xf16cam_ov7675_table;
 		size = XF16CAM_OV7675_TABLE_SIZE;
 		settle_ms = 1000;
@@ -602,8 +647,9 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 
 				g_selected = &g_sensors[index];
 #ifdef XF16CAM_KEMENT
-				g_use_ov7675 = g_selected->table == xf16cam_ov7670_table &&
-				                xf16cam_config_get()->reserved == XF16CAM_OV7675_TAG;
+				g_ov_high = phase;
+				g_ov_profile = g_selected->table == xf16cam_ov7670_table ?
+				               xf16cam_config_get()->reserved : 0;
 #endif
 				g_output_width = g_selected->output_width;
 				g_output_height = g_selected->output_height;
@@ -761,7 +807,9 @@ void xf16cam_sensor_switch_cam_sensor_mode(int night_mode)
 const char *xf16cam_sensor_name(void)
 {
 #ifdef XF16CAM_KEMENT
-	if (g_selected && g_use_ov7675)
+	if (g_selected && g_ov_profile == XF16CAM_OV_FAST_TAG)
+		return "OV7670 Fast";
+	if (g_selected && g_ov_profile == XF16CAM_OV7675_TAG)
 		return "OV7675";
 #endif
 	return g_selected ? g_selected->name : "Not detected";

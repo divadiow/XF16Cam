@@ -69,13 +69,26 @@ The two factory dumps contain probes for GC0328C, BG0323, OV7670 and
 OV7675. XF16Cam includes GC0328C under the GC0328 name. BG0323 has
 diagnostic reads only.
 
-OV7670 and [OV7675](https://akizukidenshi.com/goodsaffix/ov7675.pdf#page=38)
-both report PID/VER 76:73. The camera name shows the selected profile.
-Keep the working OV7670 default unless you have reason to try OV7675.
-From 0.17.28, choose **Live → Try OV7675 profile** on either Kement build.
-The choice persists across reboot. Use **Restore OV7670 profile** to undo it,
-even if camera setup fails. The experimental VGA table and host-scaled
-QVGA mode have only been tested with a simulated OV7675.
+On Kement, **Live** shows the OV ID, the PA22 level that worked and
+the active profile. A successful read of `76:73` fits both models.
+The profile name in `/api/system` describes the settings in use.
+
+From 0.17.30, XF16Cam reads registers 1E and 3A just after sensor reset.
+The [OV7675 datasheet](https://akizukidenshi.com/goodsaffix/ov7675.pdf#page=41)
+lists 01/0D. The [older OV7670 datasheet](https://www.olimex.com/Products/Components/Camera/CAMERA-OV7670/resources/OV7670.pdf#page=14)
+lists 00/0C. These writable defaults are clues. Neither they nor the PA22
+level prove the model, so neither changes the profile automatically.
+
+| Live setting | When to use it |
+| --- | --- |
+| Standard (OV7670) | Start here. Both tested Kement modules produced video. |
+| Try fast clock | Keeps standard colour and orientation settings and bypasses the clock divider. This can darken the image in low light. |
+| Try factory OV7675 | Experimental. One module produced a blue-tinted, rotated picture and another delivered no frames. |
+
+Each change saves the setting and reboots. If the picture disappears,
+open **Live** and choose **Restore standard**. This works even when video
+fails. To compare modules, report the reset values, PA22 level, profile,
+resolution and ribbon marking.
 
 If no sensor matches, changing profiles cannot bypass detection. Collect
 the SCCB lines from UART or the network log. From 0.17.29, Kement

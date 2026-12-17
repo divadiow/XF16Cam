@@ -41,10 +41,10 @@ int xf16cam_config_save_ap(void);
 int xf16cam_config_save_media(XF16CamMediaMode mode);
 int xf16cam_config_save_resolution(XF16CamResolution resolution);
 #ifdef XF16CAM_KEMENT
-/* Only this tag in schema 2 byte 11 opts into the alternate profile.
- * Original builds write zero. Preserve the size and checksum layout. */
+/* Schema 2 byte 11. Zero and unknown tags retain standard timing. */
+#define XF16CAM_OV_FAST_TAG 0x46
 #define XF16CAM_OV7675_TAG 0x75
-int xf16cam_config_select_ov7675(int enable);
+int xf16cam_config_select_ov_profile(uint8_t tag);
 #endif
 int xf16cam_update_begin(void);
 void xf16cam_update_end(void);
