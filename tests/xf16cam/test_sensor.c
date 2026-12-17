@@ -10,7 +10,8 @@ static unsigned elapsed, writes, reads, scaled;
 static uint8_t version, regs[256];
 static int fail_reset;
 #ifdef XF16CAM_KEMENT
-static unsigned pulse;
+static unsigned pulse, starts, stops;
+static int high_only;
 #endif
 
 #undef CSI
@@ -37,8 +38,18 @@ void HAL_GPIO_WritePin(GPIO_Port port, GPIO_Pin pin, GPIO_PinState state)
 {
 #ifdef XF16CAM_KEMENT
 	assert(port == GPIO_PORT_A && pin == GPIO_PIN_22);
-	assert(pulse < 2 && state == (pulse ? GPIO_PIN_LOW : GPIO_PIN_HIGH));
-	assert(elapsed == 10 * pulse);
+	static const GPIO_PinState sequence[] = {
+		GPIO_PIN_HIGH, GPIO_PIN_LOW, GPIO_PIN_LOW, GPIO_PIN_HIGH, GPIO_PIN_LOW
+	};
+	assert(pulse < 5 && state == sequence[pulse]);
+	if (pulse < 2)
+		assert(elapsed == 10 * pulse);
+	if (pulse == 2) {
+		assert(starts == 2 && stops == 1);
+		elapsed = 0;
+	}
+	if (pulse == 3)
+		assert(elapsed == 10);
 	++pulse;
 #else
 	(void)port; (void)pin; (void)state;
@@ -47,12 +58,18 @@ void HAL_GPIO_WritePin(GPIO_Port port, GPIO_Pin pin, GPIO_PinState state)
 
 HAL_Status HAL_I2C_Init(I2C_ID bus, const I2C_InitParam *param)
 {
+#ifdef XF16CAM_KEMENT
+	++starts;
+#endif
 	assert(bus == I2C0_ID && param->clockFreq == 100000);
 	return HAL_OK;
 }
 
 HAL_Status HAL_I2C_DeInit(I2C_ID bus)
 {
+#ifdef XF16CAM_KEMENT
+	++stops;
+#endif
 	assert(bus == I2C0_ID);
 	return HAL_OK;
 }
@@ -61,7 +78,11 @@ int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, ui
 {
 	assert(bus == I2C0_ID);
 #ifdef XF16CAM_KEMENT
-	assert(pulse == 2 && elapsed >= 20);
+	assert((pulse == 2 || pulse == 4) && elapsed >= 20);
+	if (pulse == 4)
+		assert(addr == 0x21 && (reg == 0x0a || reg == 0x0b));
+	if (high_only && pulse == 2)
+		return 0;
 #endif
 	if (addr != 0x21 || (reg != 0x0a && reg != 0x0b))
 		return 0;
@@ -75,6 +96,12 @@ int32_t HAL_I2C_SCCB_Master_Receive_IT(I2C_ID bus, uint8_t addr, uint8_t reg, ui
 int32_t HAL_I2C_SCCB_Master_Transmit_IT(I2C_ID bus, uint8_t addr, uint8_t reg, uint8_t *value)
 {
 	assert(bus == I2C0_ID);
+#ifdef XF16CAM_KEMENT
+	if (high_only && pulse == 2) {
+		assert(addr != 0x21 || reg != 0x12);
+		return 0;
+	}
+#endif
 	if (addr != 0x21 || version == 0x72 || version == 0 || version == 0xff) {
 		/* Other probes may select banks, but must not reset an unknown OV. */
 		assert(addr != 0x21 || reg != 0x12);
@@ -103,7 +130,7 @@ static HAL_Status probe(uint8_t revision)
 {
 	SENSOR_ConfigParam cfg = {0};
 #ifdef XF16CAM_KEMENT
-	pulse = elapsed = 0;
+	starts = stops = pulse = elapsed = 0;
 	cfg.pwcfg.Pwdn_Pin = GPIO_PIN_22;
 #endif
 	version = revision;
@@ -118,7 +145,7 @@ int main(void)
 	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
 	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
 #ifdef XF16CAM_KEMENT
-	assert(regs[0x15] == 0x02);
+	assert(pulse == 2 && regs[0x15] == 0x02);
 #else
 	assert(regs[0x15] == 0x00);
 #endif
@@ -142,7 +169,17 @@ int main(void)
 	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
 	config.reserved = 0xff;
 	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7670"));
+	high_only = 1;
+	assert(probe(0x73) == HAL_OK && pulse == 4);
+	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 && regs[0x15] == 0x02);
+	assert(probe(0x91) == HAL_ERROR && pulse == 5 && !writes);
+	assert(probe(0) == HAL_ERROR && pulse == 5 && !writes);
+	fail_reset = 1;
+	assert(probe(0x73) == HAL_ERROR && pulse == 5 && !xf16cam_sensor_available());
+	fail_reset = 0;
 	config.reserved = XF16CAM_OV7675_TAG;
+	assert(probe(0x73) == HAL_OK && pulse == 4 && !strcmp(xf16cam_sensor_name(), "OV7675"));
+	high_only = 0;
 #endif
 	assert(probe(0x91) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7690"));
 	assert(probe(0x72) == HAL_ERROR && !xf16cam_sensor_available());

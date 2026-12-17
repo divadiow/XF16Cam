@@ -78,7 +78,11 @@ even if camera setup fails. The experimental VGA table and host-scaled
 QVGA mode have only been tested with a simulated OV7675.
 
 If no sensor matches, changing profiles cannot bypass detection. Collect
-the three SCCB lines from UART or the network log. Only interpret a byte
+the SCCB lines from UART or the network log. From 0.17.29, Kement
+restarts I²C after a failed scan and retries just the OV pair with PA22
+high, as the factory firmware does. The line after **retry OV with PA22
+high** shows the second result. XF16Cam still requires a successful
+76:73 match before loading either profile. Only interpret a byte
 when its corresponding read_ok flag is 1. The checks read OV PID/VER at
 address 0x21, registers 0A/0B, GC registers F0/F1 at the same address,
 and BG registers 00/01 at 0x52. The factory BG path accepts 03:23 or 03:28.

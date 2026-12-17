@@ -370,17 +370,18 @@ void xf16cam_sensor_prepare_capture(void)
 }
 
 #ifdef XF16CAM_KEMENT
-/* The factory selector at 0xcd4d8 pulses PA22 before the first ID read.
- * Only probe with the line low. No A9 rail or reset-button setup here. */
+/* Kement factory selector 0xcd4d8 ends low. Its OV retry at 0xcd488
+ * reverses the pulse after restarting I2C. */
 __xip_text __attribute__((noinline))
-static void xf16cam_kement_pulse(void)
+static void xf16cam_kement_pulse(GPIO_PinState active)
 {
 	GPIO_InitParam param = { GPIOx_Pn_F1_OUTPUT, GPIO_DRIVING_LEVEL_1, GPIO_PULL_NONE };
 
 	HAL_GPIO_Init(GPIO_PORT_A, GPIO_PIN_22, &param);
-	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_HIGH);
+	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22,
+	                  active == GPIO_PIN_HIGH ? GPIO_PIN_LOW : GPIO_PIN_HIGH);
 	OS_MSleep(10);
-	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_LOW);
+	HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, active);
 	OS_MSleep(10);
 }
 #else
@@ -417,7 +418,7 @@ static void xf16cam_sensor_power_cycle(const SENSOR_ConfigParam *cfg)
 {
 #ifdef XF16CAM_KEMENT
 	(void)cfg;
-	xf16cam_kement_pulse();
+	xf16cam_kement_pulse(GPIO_PIN_LOW);
 #else
 	HAL_GPIO_WritePin(cfg->pwcfg.Pwdn_Port, cfg->pwcfg.Pwdn_Pin, GPIO_PIN_LOW);
 	OS_MSleep(10);
@@ -558,7 +559,7 @@ __xip_text
 HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 {
 #ifdef XF16CAM_KEMENT
-	const unsigned int phases = 1;
+	const unsigned int phases = 2;
 #else
 	static const GPIO_PinState control_states[] = { GPIO_PIN_HIGH, GPIO_PIN_LOW };
 	const unsigned int phases = sizeof(control_states) / sizeof(control_states[0]);
@@ -577,13 +578,25 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 
 	for (phase = 0; phase < phases; ++phase) {
 #ifdef XF16CAM_KEMENT
-		xf16cam_kement_pulse();
+		if (!phase)
+			xf16cam_kement_pulse(GPIO_PIN_LOW);
 #else
 		xf16cam_sensor_control(cfg, control_states[phase]);
 #endif
 		if (xf16cam_sccb_init(bus) != HAL_OK)
 			return HAL_ERROR;
+#ifdef XF16CAM_KEMENT
+		if (phase) {
+			printf("xf16cam camera: retry OV with PA22 high\n");
+			xf16cam_kement_pulse(GPIO_PIN_HIGH);
+			xf16cam_log_id_pair(bus, 0x21, 0x0a);
+		}
+#endif
 		for (index = 0; index < sizeof(g_sensors) / sizeof(g_sensors[0]); ++index) {
+#ifdef XF16CAM_KEMENT
+			if (phase && g_sensors[index].table != xf16cam_ov7670_table)
+				continue;
+#endif
 			if (xf16cam_sensor_probe(bus, &g_sensors[index], &chip_id)) {
 				HAL_Status status;
 
@@ -604,17 +617,24 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 					printf("xf16cam camera: %s detected (id=0x%02x)\n",
 					       g_selected->name, chip_id);
 				status = xf16cam_sensor_load_table(cfg);
-				if (status != HAL_OK)
+				if (status != HAL_OK) {
+#ifdef XF16CAM_KEMENT
+					if (phase)
+						HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_LOW);
+#endif
 					g_selected = NULL;
+				}
 				return status;
 			}
 		}
 #ifdef XF16CAM_KEMENT
-		/* Factory BG0323 branch reads 00/01 at 0x52. Report only,
-		 * without programming an unrecognised part. */
-		xf16cam_log_id_pair(bus, 0x21, 0x0a);
-		xf16cam_log_id_pair(bus, 0x21, 0xf0);
-		xf16cam_log_id_pair(bus, 0x52, 0x00);
+		if (phase) {
+			HAL_GPIO_WritePin(GPIO_PORT_A, GPIO_PIN_22, GPIO_PIN_LOW);
+		} else {
+			xf16cam_log_id_pair(bus, 0x21, 0x0a);
+			xf16cam_log_id_pair(bus, 0x21, 0xf0);
+			xf16cam_log_id_pair(bus, 0x52, 0x00);
+		}
 #endif
 		HAL_I2C_DeInit(bus);
 	}
