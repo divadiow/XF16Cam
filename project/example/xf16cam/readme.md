@@ -33,8 +33,8 @@ browser MJPEG or RTSP for up to three viewers without PSRAM.
   a focal embedded MJPEG view that can switch exclusively with RTSP mode.
 - Browser MJPEG frames are terminated as standalone, immutable JPEG images;
   both web and RTSP clients finish sending one frame before the next capture.
-- Device information reports flash identity, the known XF16 pin map, uptime,
-  SDK-cached boot cause, and XF16 chip temperature.
+- Device information reports flash identity, the board pin map, uptime,
+  SDK-cached boot cause, and chip temperature (XR872ET on Kement, XF16 on A9).
 - Runtime diagnostics retain the minimum spare stack values for the HTTP,
   audio, and board workers.
 - Demand-started AMIC capture publishes PCMU silence during its 2.1-second

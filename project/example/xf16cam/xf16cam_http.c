@@ -211,7 +211,7 @@ static void xf16cam_http_runtime(int fd, char *dynamic, size_t size)
 	                  "<section class=card><h2>Runtime</h2><div class=grid>"
 	                  "<b>Uptime</b><span>%lu days %02lu:%02lu:%02lu</span>"
 	                  "<b>Boot reason</b><span>%s</span>"
-	                  "<b>XF16 chip temperature</b><span>%s</span>"
+	                  "<b>" XF16CAM_CHIP_NAME " chip temperature</b><span>%s</span>"
 	                  "</div></section>",
 	                  (unsigned long)(uptime / 86400U),
 	                  (unsigned long)((uptime / 3600U) % 24U),

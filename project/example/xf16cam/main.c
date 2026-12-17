@@ -792,7 +792,7 @@ static int xf16cam_rtsp_reply(int fd, const char *request, const char *ip,
 			               cseq);
 	} else if (!strncmp(request, "DESCRIBE ", 9)) {
 		int sdp_len = XF16CAM_XIP_FORMAT(sdp, sizeof(sdp),
-			"v=0\r\no=- 0 0 IN IP4 %s\r\ns=XF16 %s\r\nc=IN IP4 %s\r\nt=0 0\r\n"
+			"v=0\r\no=- 0 0 IN IP4 %s\r\ns=" XF16CAM_CHIP_NAME " %s\r\nc=IN IP4 %s\r\nt=0 0\r\n"
 			"m=video 0 RTP/AVP 26\r\na=rtpmap:26 JPEG/90000\r\na=control:track1\r\n"
 			"%s",
 			ip, xf16cam_sensor_name(), ip,

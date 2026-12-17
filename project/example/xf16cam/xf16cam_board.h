@@ -3,6 +3,12 @@
 
 #include <stdint.h>
 
+#ifdef XF16CAM_KEMENT
+#define XF16CAM_CHIP_NAME "XR872ET"
+#else
+#define XF16CAM_CHIP_NAME "XF16"
+#endif
+
 int xf16cam_board_init(void);
 void xf16cam_board_set_ready(void);
 void xf16cam_board_prepare_sleep(void);
