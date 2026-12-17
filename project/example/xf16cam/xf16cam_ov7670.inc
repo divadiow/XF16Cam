@@ -35,7 +35,14 @@ __xip_rodata const uint8_t xf16cam_ov7670_table[] = {
 	/* COM7 reset. The sensor descriptor supplies the 50 ms wait. */
 	0x12, 0x80,
 	/* 24 MHz XCLK, PLL bypass, divide by two. VGA, separate sync. */
-	0x6b, 0x0a, 0x11, 0x01, 0x12, 0x00, 0x15, 0x00, 0x04, 0x00,
+	0x6b, 0x0a, 0x11, 0x01, 0x12, 0x00,
+#ifdef XF16CAM_KEMENT
+	/* Match the Kement COM10 sync setting. With 0x00, capture times out. */
+	0x15, 0x02,
+#else
+	0x15, 0x00,
+#endif
+	0x04, 0x00,
 	/* TSLB[3] and COM13[1] clear for YUYV. Full-range YUV, no RGB444. */
 	0x3a, 0x04, 0x3d, 0xc0, 0x40, 0xc0, 0x8c, 0x00,
 	/* VGA window wraps horizontally (158 to 14), lines 10 to 490. */

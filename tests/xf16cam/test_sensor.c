@@ -110,6 +110,11 @@ int main(void)
 	assert(probe(0x73) == HAL_OK);
 	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
 	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
+#ifdef XF16CAM_KEMENT
+	assert(regs[0x15] == 0x02);
+#else
+	assert(regs[0x15] == 0x00);
+#endif
 	assert(regs[0x12] == 0 && !(regs[0x3a] & 8) && !(regs[0x3d] & 2));
 	assert(regs[0x0c] == 0 && regs[0x3e] == 0);
 	assert(xf16cam_sensor_supports_vga());

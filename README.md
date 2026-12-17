@@ -43,7 +43,10 @@ JPEG buffer, so a slow connection can reduce the frame rate for everyone.
 
 ## Kement XR872ET doorbell
 
-Hardware testing is pending. Start with **kement** and a serial console.
+On one Kement XR872ET with an OV7670, 0.17.27 delivered browser video at
+320×240 and 640×480. If 0.17.26 detects the sensor but the frame count
+stays at zero, update to 0.17.27 or later for the Kement sync fix.
+For first installation, start with **kement** and a serial console.
 Save a complete backup of your own flash before writing. The factory layout
 differs from XF16Cam, so use the full UART image for first installation.
 Only use a Kement OTA image once XF16Cam is running. The updater cannot
