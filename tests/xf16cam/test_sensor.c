@@ -119,8 +119,20 @@ int32_t HAL_I2C_SCCB_Master_Transmit_IT(I2C_ID bus, uint8_t addr, uint8_t reg, u
 		assert(reg == 0x12 && *value == 0x80);
 		elapsed = 0;
 	} else if (writes == 1 && version == 0x73 && !fail_reset) {
-		assert(elapsed >= 50);
+#ifdef XF16CAM_KEMENT
+		if (g_ov_profile == XF16CAM_OV_FACTORY_TAG)
+			assert(elapsed == 5);
+		else
+#endif
+			assert(elapsed >= 50);
 	}
+#ifdef XF16CAM_KEMENT
+	if (g_ov_profile == XF16CAM_OV_FACTORY_TAG && version == 0x73) {
+		const uint8_t *expected = high_only ? xf16cam_factory_high : xf16cam_factory_low;
+		assert(2 * writes + 1 < (high_only ? XF16CAM_FACTORY_HIGH_SIZE : XF16CAM_FACTORY_LOW_SIZE));
+		assert(reg == expected[2 * writes] && *value == expected[2 * writes + 1]);
+	}
+#endif
 	++writes;
 	regs[reg] = *value;
 	return !fail_reset;
@@ -149,8 +161,9 @@ static HAL_Status probe(uint8_t revision)
 int main(void)
 {
 	assert(probe(0x73) == HAL_OK);
-	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
 #ifdef XF16CAM_KEMENT
+	assert(!strcmp(xf16cam_sensor_name(), "OV 76:73"));
+	assert(!strcmp(xf16cam_sensor_ov_profile(), "Standard"));
 	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2 + 2);
 	assert(regs[0x56] == 0x39 && regs[0x55] == 0x84 && regs[0x13] == 0xe7);
 	uint8_t header[623] = {0}, saved[623];
@@ -168,6 +181,7 @@ int main(void)
 	assert(!memcmp(header, saved, sizeof(saved)));
 	assert(pulse == 2 && regs[0x15] == 0x02);
 #else
+	assert(!strcmp(xf16cam_sensor_name(), "OV7670"));
 	assert(writes == XF16CAM_OV7670_TABLE_SIZE / 2);
 	assert(regs[0x15] == 0x00);
 #endif
@@ -181,7 +195,7 @@ int main(void)
 	assert(xf16cam_sensor_width() == 640 && xf16cam_sensor_height() == 480);
 #ifdef XF16CAM_KEMENT
 	config.reserved = XF16CAM_OV7675_TAG;
-	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7675"));
+	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_ov_profile(), "Tuned"));
 	assert(writes == XF16CAM_OV7675_TABLE_SIZE / 2 + 2 && regs[0x56] == 0x39);
 	assert(regs[0x12] == 0 && regs[0x15] == 0x02 && regs[0x11] == 0x80);
 	assert(regs[0x1e] == 0x07 && regs[0x32] == 0xbf && regs[0x71] == 0x35);
@@ -192,7 +206,7 @@ int main(void)
 	assert(probe(0x73) == HAL_OK);
 	assert(!xf16cam_sensor_configure_camera(640, 480) && !scaled);
 	config.reserved = 0xff;
-	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7670"));
+	assert(probe(0x73) == HAL_OK && !strcmp(xf16cam_sensor_ov_profile(), "Standard"));
 	assert(xf16cam_sensor_ov_defaults() == 0x000c88);
 	assert(!strcmp(xf16cam_sensor_ov_path(), "PA22 low"));
 	uint8_t standard[256];
@@ -203,7 +217,7 @@ int main(void)
 	config.reserved = XF16CAM_OV_FAST_TAG;
 	assert(probe(0x73) == HAL_OK && !memcmp(standard, regs, sizeof(regs)));
 	assert(xf16cam_sensor_ov_defaults() == 0x010d88);
-	assert(!strcmp(xf16cam_sensor_name(), "OV7670 Fast"));
+	assert(!strcmp(xf16cam_sensor_ov_profile(), "Fast"));
 	assert(xf16cam_ov_settings(0xff) == 0);
 	config.reserved = XF16CAM_OV_ROTATE | XF16CAM_OV_FAST_TAG;
 	standard[0x1e] = 0x37;
@@ -223,10 +237,27 @@ int main(void)
 	assert(probe(0x73) == HAL_ERROR && pulse == 5 && !xf16cam_sensor_available());
 	fail_reset = 0;
 	config.reserved = XF16CAM_OV7675_TAG | XF16CAM_OV_ROTATE;
-	assert(probe(0x73) == HAL_OK && regs[0x1e] == 0x37 && pulse == 4 && !strcmp(xf16cam_sensor_name(), "OV7675"));
+	assert(probe(0x73) == HAL_OK && regs[0x1e] == 0x37 && pulse == 4 && !strcmp(xf16cam_sensor_ov_profile(), "Tuned"));
+	config.reserved = XF16CAM_OV_FACTORY_TAG | XF16CAM_OV_ROTATE;
+	assert(probe(0x73) == HAL_OK && writes == 235 && elapsed == 1005);
+	assert(!strcmp(xf16cam_sensor_name(), "OV 76:73"));
+	assert(!strcmp(xf16cam_sensor_ov_profile(), "Factory"));
+	assert(regs[0x1e] == 7 && regs[0x15] == 2 && regs[0xc7] == 6);
+	assert(!xf16cam_sensor_configure_camera(640, 480) && !(CSI->CSI_CFG_REG & CSI_CLK_POL_MASK));
 	high_only = 0;
+	assert(probe(0x73) == HAL_OK && writes == 168 && elapsed == 1005);
+	assert(regs[0x1e] == 0x37 && regs[0x15] == 0x12);
+	assert(!xf16cam_sensor_configure_camera(320, 240) && scaled == 1);
+	assert(!(CSI->CSI_CFG_REG & CSI_CLK_POL_MASK));
+	memcpy(header + 89, dqt, sizeof(dqt));
+	xf16cam_ov_adjust_jpeg(header, sizeof(header));
+	assert(!memcmp(header + 89, dqt, sizeof(dqt)));
 #endif
 	assert(probe(0x91) == HAL_OK && !strcmp(xf16cam_sensor_name(), "OV7690"));
+#ifdef XF16CAM_KEMENT
+	assert(!xf16cam_sensor_ov_path() && !*xf16cam_sensor_ov_profile());
+	config.reserved = 0;
+#endif
 	assert(probe(0x72) == HAL_ERROR && !xf16cam_sensor_available());
 	assert(probe(0xff) == HAL_ERROR && !xf16cam_sensor_available() && !writes);
 	assert(probe(0) == HAL_ERROR && !xf16cam_sensor_available() && !writes);

@@ -93,7 +93,11 @@ __xip_rodata static const XF16CamSensor g_sensors[] = {
 	},
 	/* Both OV parts share address and PID. Read VER before any reset. */
 	{
+#ifdef XF16CAM_KEMENT
+		.name = "OV 76:73",
+#else
 		.name = "OV7670",
+#endif
 		.address = 0x21,
 		.bank_register = 0xff,
 		.bank_value = 0xff,
@@ -347,6 +351,19 @@ const char *xf16cam_sensor_ov_path(void)
 	return g_ov_high ? "PA22 high" : "PA22 low";
 }
 
+__xip_text
+const char *xf16cam_sensor_ov_profile(void)
+{
+	if (!xf16cam_sensor_ov_path())
+		return "";
+	switch (g_ov_profile) {
+	case XF16CAM_OV_FACTORY_TAG: return "Factory";
+	case XF16CAM_OV_FAST_TAG: return "Fast";
+	case XF16CAM_OV7675_TAG: return "Tuned";
+	default: return "Standard";
+	}
+}
+
 /* The XR872 reuses its JPEG header. Scale only the decoder's chroma
  * quantisers to soften colour casts without another frame buffer. Match
  * the SDK's quality-60 DQT prefix so reusing a frame cannot compound it.
@@ -359,7 +376,8 @@ void xf16cam_ov_adjust_jpeg(uint8_t *header, uint32_t size)
 	const unsigned int offset = 2 + 18 + 69;
 	uint8_t *q;
 
-	if (!header || size < offset + 5 + 64 || !xf16cam_sensor_ov_path() ||
+	if (g_ov_profile == XF16CAM_OV_FACTORY_TAG || !header ||
+	    size < offset + 5 + 64 || !xf16cam_sensor_ov_path() ||
 	    memcmp(header + offset, prefix, sizeof(prefix)) != 0)
 		return;
 	q = header + offset + 5;
@@ -404,6 +422,17 @@ static uint16_t g_output_width;
 static uint16_t g_output_height;
 
 __xip_text
+static uint8_t xf16cam_sensor_clock_edge(void)
+{
+#ifdef XF16CAM_KEMENT
+	/* Factory 0xfcaea sets CSI parameter byte 7 to zero (0xc4cc). */
+	if (g_ov_profile == XF16CAM_OV_FACTORY_TAG)
+		return CSI_POL_NEGATIVE;
+#endif
+	return g_selected->csi.clk_pol;
+}
+
+__xip_text
 void xf16cam_sensor_prepare_capture(void)
 {
 	const uint32_t mask = CSI_INPUT_SEQ_MASK | CSI_VREF_POL_MASK |
@@ -416,7 +445,7 @@ void xf16cam_sensor_prepare_capture(void)
 	desired = ((uint32_t)g_selected->csi.input_seq << CSI_INPUT_SEQ_SHIFT) |
 	          ((uint32_t)g_selected->csi.vref_pol << CSI_VREF_POL_SHIFT) |
 	          ((uint32_t)g_selected->csi.href_pol << CSI_HREF_POL_SHIFT) |
-	          ((uint32_t)g_selected->csi.clk_pol << CSI_CLK_POL_SHIFT) |
+	          ((uint32_t)xf16cam_sensor_clock_edge() << CSI_CLK_POL_SHIFT) |
 	          ((uint32_t)g_selected->csi.sync_type << CSI_SYNC_TYPE_SHIFT);
 	if ((CSI->CSI_CFG_REG & mask) != desired)
 		HAL_MODIFY_REG(CSI->CSI_CFG_REG, mask, desired);
@@ -560,6 +589,13 @@ static HAL_Status xf16cam_sensor_write_table(I2C_ID bus,
 				       sensor->name, (unsigned int)(offset / 2));
 			return HAL_ERROR;
 		}
+#ifdef XF16CAM_KEMENT
+		if (table == xf16cam_factory_low || table == xf16cam_factory_high) {
+			if (!offset)
+				OS_MSleep(5);
+			continue;
+		}
+#endif
 		for (delay = 0; delay < 2; ++delay) {
 			if (sensor->delay_ms[delay] &&
 			    reg == sensor->delay_register[delay] &&
@@ -600,7 +636,12 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 	uint16_t size = g_selected->table_size;
 	uint16_t settle_ms = g_selected->init_settle_ms;
 #ifdef XF16CAM_KEMENT
-	if (g_ov_profile == XF16CAM_OV7675_TAG) {
+	if (g_ov_profile == XF16CAM_OV_FACTORY_TAG) {
+		table = g_ov_high ? xf16cam_factory_high : xf16cam_factory_low;
+		size = g_ov_high ? XF16CAM_FACTORY_HIGH_SIZE : XF16CAM_FACTORY_LOW_SIZE;
+		settle_ms = 1000;
+		g_ov_defaults = -1;
+	} else if (g_ov_profile == XF16CAM_OV7675_TAG) {
 		table = xf16cam_ov7675_table;
 		size = XF16CAM_OV7675_TABLE_SIZE;
 		settle_ms = 1000;
@@ -614,7 +655,7 @@ static HAL_Status xf16cam_sensor_load_table(SENSOR_ConfigParam *cfg)
 		return HAL_ERROR;
 	}
 #ifdef XF16CAM_KEMENT
-	if (g_selected->table == xf16cam_ov7670_table) {
+	if (g_selected->table == xf16cam_ov7670_table && g_ov_profile != XF16CAM_OV_FACTORY_TAG) {
 		/* Compress highlights slightly while retaining automatic exposure. */
 		static const uint8_t tone[] = { 0x56, 0x39, 0x55, 0x84 };
 		if (xf16cam_sensor_write_table(bus, g_selected, tone, sizeof(tone), 1) != HAL_OK) {
@@ -680,16 +721,16 @@ HAL_Status xf16cam_sensor_init(SENSOR_ConfigParam *cfg)
 				uint8_t saved = g_selected->table == xf16cam_ov7670_table ?
 				                xf16cam_ov_settings(xf16cam_config_get()->reserved) : 0;
 				g_ov_high = phase;
-				g_ov_rotate = saved & XF16CAM_OV_ROTATE;
 				g_ov_profile = saved & ~XF16CAM_OV_ROTATE;
+				g_ov_rotate = g_ov_profile != XF16CAM_OV_FACTORY_TAG && (saved & XF16CAM_OV_ROTATE);
 #endif
 				g_output_width = g_selected->output_width;
 				g_output_height = g_selected->output_height;
 				HAL_I2C_DeInit(bus);
 #ifdef XF16CAM_KEMENT
 				if (g_selected->table == xf16cam_ov7670_table)
-					printf("xf16cam camera: OV ID 76:73, using %s profile\n",
-					       xf16cam_sensor_name());
+					printf("xf16cam camera: OV ID 76:73, %s, %s profile\n",
+					       xf16cam_sensor_ov_path(), xf16cam_sensor_ov_profile());
 				else
 #endif
 					printf("xf16cam camera: %s detected (id=0x%02x)\n",
@@ -775,6 +816,13 @@ int xf16cam_sensor_configure_camera(uint16_t configured_width,
 		}
 	}
 
+#ifdef XF16CAM_KEMENT
+	if (g_ov_profile == XF16CAM_OV_FACTORY_TAG) {
+		CAMERA_QltyCfg quality = { .sync = 1, .value = 36 };
+		if (HAL_CAMERA_IoCtl(CAMERA_SET_JPEG_QUALITY, (uint32_t)&quality) != 0)
+			return -1;
+	}
+#endif
 	/* Sensor byte order and sync signals differ. Apply this after geometry
 	 * ioctls, which reconfigure CSI with the SDK defaults. */
 	xf16cam_sensor_prepare_capture();
@@ -784,7 +832,7 @@ int xf16cam_sensor_configure_camera(uint16_t configured_width,
 	       (unsigned int)g_selected->csi.input_seq,
 	       (unsigned int)g_selected->csi.vref_pol,
 	       (unsigned int)g_selected->csi.href_pol,
-	       (unsigned int)g_selected->csi.clk_pol,
+	       (unsigned int)xf16cam_sensor_clock_edge(),
 	       (unsigned int)g_selected->csi.sync_type);
 
         if (g_sensor_night_mode) {
@@ -838,12 +886,6 @@ void xf16cam_sensor_switch_cam_sensor_mode(int night_mode)
 
 const char *xf16cam_sensor_name(void)
 {
-#ifdef XF16CAM_KEMENT
-	if (g_selected && g_ov_profile == XF16CAM_OV_FAST_TAG)
-		return "OV7670 Fast";
-	if (g_selected && g_ov_profile == XF16CAM_OV7675_TAG)
-		return "OV7675";
-#endif
 	return g_selected ? g_selected->name : "Not detected";
 }
 

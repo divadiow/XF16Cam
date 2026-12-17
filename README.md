@@ -43,7 +43,7 @@ JPEG buffer, so a slow connection can reduce the frame rate for everyone.
 
 ## Kement XR872ET doorbell
 
-On one Kement XR872ET with an OV7670, 0.17.27 delivered browser video at
+On one Kement XR872ET reporting OV ID `76:73`, 0.17.27 delivered browser video at
 320×240 and 640×480. If 0.17.26 detects the sensor but the frame count
 stays at zero, update to 0.17.27 or later for the Kement sync fix.
 For first installation, start with **kement** and a serial console.
@@ -71,7 +71,8 @@ diagnostic reads only.
 
 On Kement, **Live** shows the OV ID, the PA22 level that worked and
 the active profile. A successful read of `76:73` fits both models.
-The profile name in `/api/system` describes the settings in use.
+From 0.17.35, `/api/system` reports `cam.name` as `OV 76:73`. Read
+`ov.profile` for the active settings and `ov.path` for the PA22 level.
 
 Both the YXK-T15 marked 7675 and the YXK-T18 marked 7670 reported
 `01/0D` at registers 1E and 3A after reset. The T15 responded with PA22
@@ -87,16 +88,31 @@ the profiles by use. Existing selections and API values still work.
 | Standard | OV7670 | Start here for dim scenes. The slower frame rate can show more shadow detail. |
 | Fast | OV7670 Fast | Try this for motion and everyday use. Both tested modules delivered usable video. |
 | Tuned | OV7675 | Alternative exposure and colour tuning. It can look sharper in good light but lose shadow detail. |
+| Factory | — | Compare the factory video settings for the detected PA22 level. |
 
 If the picture is upside down, choose **Rotate 180 degrees** on Live.
-Rotation applies to both MJPEG and RTSP and persists across profile changes.
-Use **Undo rotation** to reverse it. Each change saves the setting and
-reboots. If video stops after a profile change, choose **Standard**.
+This saves the setting for MJPEG and RTSP and reboots the doorbell.
+Factory uses its own orientation. Your saved rotation returns when you
+switch back to Standard, Fast or Tuned.
 
-Version 0.17.31 corrected the OV7675 table's clock polarity, orientation
-and exposure targets. On the T15, Fast and Tuned delivered about 15 fps
-over MJPEG at 640x480 and 320x240. The right orientation depends on how
-the camera is mounted.
+### Comparing factory video
+
+Choose **Factory** at 640x480 to try the video startup settings from
+the two Kement Z26 dumps. The PA22 level that returned the ID selects
+the register sequence (low at file offset `0xfee1f`, high at `0xfe4f3`).
+This profile uses the factory pixel clock edge and JPEG quality 36.
+It skips XF16Cam's colour adjustments. At 320x240 XF16Cam scales the
+VGA picture down. The factory 320x240 sequence serves the QR scanner.
+Automatic day/night switching is outside this comparison.
+
+The T15 delivered about 15 fps on the low path. Forcing the high sequence
+on that module produced black frames despite a zero error count. The
+high sequence still needs testing on the T18. If video is black, select
+**Standard** on Live.
+
+To change profiles over HTTP, POST `profile=std`, `fast`, `tuned` or
+`factory` to `/api/ov-profile`. The older values `ov7670` and `ov7675`
+still select Standard and Tuned. A change reboots the doorbell.
 
 If no sensor matches, changing profiles cannot bypass detection. Collect
 the SCCB lines from UART or the network log. From 0.17.29, Kement
