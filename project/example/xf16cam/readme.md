@@ -150,9 +150,12 @@ python3 tools/xf16cam/check_rtsp.py 192.168.4.1 --audio --frames 30
 python3 tools/xf16cam/check_rtsp.py 192.168.4.1 --cycles 1000 --frames 1
 ```
 
-The first command checks for JPEG frame markers and PCMU packets. It does
-not judge the picture or microphone quality. The second closes the socket
-without sending TEARDOWN, as a player might when you close its window.
+The first command checks JPEG frame markers and verifies PCMU packet
+lengths, sequence numbers and timestamps. A slow reader can skip whole
+20 ms audio intervals. The test does not judge picture or sound quality.
+
+The second closes the socket without sending TEARDOWN, as a player
+might when you close its window.
 Every 25 connections the script checks that clients drain and capture errors
 stay flat. It also reports free heap and the minimum since boot. No audio or
 video is written to disk.

@@ -9,12 +9,13 @@
 #include "lwip/sockets.h"
 
 #include "xf16cam_audio.h"
+#include "xf16cam_audio_ring.h"
 #include "xf16cam_config.h"
 #include "xf16cam_media.h"
 
 #define XF16CAM_AUDIO_RATE          (8000)
-#define XF16CAM_AUDIO_RING_PACKETS  (8)
-#define XF16CAM_AUDIO_STACK_SIZE    (1536)
+/* 1536 left 488 bytes on A9 before adding the private PCMU packet. */
+#define XF16CAM_AUDIO_STACK_SIZE    (2048)
 #define XF16CAM_AUDIO_HTTP_STACK    (1536)
 #define XF16CAM_AUDIO_MIC_LEVEL     (VOLUME_LEVEL3)
 #define XF16CAM_AUDIO_WARMUP_PACKETS (105)
@@ -25,17 +26,10 @@ typedef struct {
 	int fd;
 } XF16CamAudioHttpClient;
 
-typedef struct {
-	uint8_t pcmu[XF16CAM_AUDIO_SAMPLES_PER_PACKET];
-	uint32_t timestamp;
-	volatile uint32_t generation;
-} XF16CamAudioPacket;
-
 static OS_Thread_t g_audio_thread;
 static OS_Mutex_t g_audio_lock;
 static int g_audio_lock_ready;
-static XF16CamAudioPacket g_audio_ring[XF16CAM_AUDIO_RING_PACKETS];
-static volatile uint32_t g_audio_packets;
+static XF16CamAudioRing g_audio_ring;
 static XF16CamAudioInfo g_audio_info;
 static volatile uint32_t g_audio_users;
 static XF16CamAudioHttpClient g_audio_http_clients[XF16CAM_MAX_PARALLEL_CLIENTS];
@@ -84,6 +78,7 @@ static void xf16cam_audio_task(void *arg)
 {
 	struct pcm_config config;
 	int16_t pcm[XF16CAM_AUDIO_SAMPLES_PER_PACKET];
+	uint8_t pcmu[XF16CAM_AUDIO_SAMPLES_PER_PACKET];
 	int opened = 0;
 	unsigned int warmup_packets = 0;
 	(void)arg;
@@ -98,8 +93,6 @@ static void xf16cam_audio_task(void *arg)
 	g_audio_update_quiesced = 1;
 	printf("xf16cam audio: AMIC ready; capture starts on demand\n");
 	while (1) {
-		uint32_t packet = g_audio_packets;
-		XF16CamAudioPacket *slot = &g_audio_ring[packet % XF16CAM_AUDIO_RING_PACKETS];
 		uint32_t total = 0;
 		uint16_t peak = 0;
 		int i;
@@ -152,7 +145,7 @@ static void xf16cam_audio_task(void *arg)
 		if (warmup_packets > 0) {
 			/* Preserve the 8 kHz media clock while suppressing the analogue
 			 * startup transient. PCMU 0xff is zero-level silence. */
-			memset(slot->pcmu, 0xff, sizeof(slot->pcmu));
+			memset(pcmu, 0xff, sizeof(pcmu));
 			if (--warmup_packets == 0)
 				printf("xf16cam audio: AMIC settled, live PCMU/8000 audio\n");
 		} else {
@@ -162,24 +155,25 @@ static void xf16cam_audio_task(void *arg)
 				if (magnitude > peak)
 					peak = magnitude;
 				total += magnitude;
-				slot->pcmu[i] = xf16cam_mulaw(pcm[i]);
+				pcmu[i] = xf16cam_mulaw(pcm[i]);
 			}
 		}
-		slot->timestamp = packet * XF16CAM_AUDIO_SAMPLES_PER_PACKET;
-		slot->generation = packet + 1;
+		/* Only tasks on this CPU use the ring. Keep conversion, logging
+		 * and I/O outside the scheduler pause. Interrupts remain enabled. */
+		OS_ThreadSuspendScheduler();
+		xf16cam_ring_push(&g_audio_ring, pcmu);
+		g_audio_info.packets = g_audio_ring.next;
+		OS_ThreadResumeScheduler();
 		g_audio_info.peak = peak;
 		g_audio_info.mean = (uint16_t)(total / XF16CAM_AUDIO_SAMPLES_PER_PACKET);
-		g_audio_info.packets = packet + 1;
-		g_audio_packets = packet + 1;
 	}
 }
 
 int xf16cam_audio_start(void)
 {
 	memset(&g_audio_info, 0, sizeof(g_audio_info));
-	memset(g_audio_ring, 0, sizeof(g_audio_ring));
+	memset(&g_audio_ring, 0, sizeof(g_audio_ring));
 	memset(g_audio_http_clients, 0, sizeof(g_audio_http_clients));
-	g_audio_packets = 0;
 	g_audio_users = 0;
 	g_audio_http_clients_active = 0;
 	g_audio_update_quiesced = 1;
@@ -304,29 +298,20 @@ const XF16CamAudioInfo *xf16cam_audio_info(void)
 
 uint32_t xf16cam_audio_cursor(void)
 {
-	return g_audio_packets;
+	uint32_t cursor;
+	OS_ThreadSuspendScheduler();
+	cursor = g_audio_ring.next;
+	OS_ThreadResumeScheduler();
+	return cursor;
 }
 
 int xf16cam_audio_read(uint32_t *cursor, uint8_t *pcmu, uint32_t *timestamp)
 {
-	uint32_t available = g_audio_packets;
-	XF16CamAudioPacket *slot;
-	uint32_t generation;
-
-	if (*cursor == available)
-		return 0;
-	if (available - *cursor > XF16CAM_AUDIO_RING_PACKETS)
-		*cursor = available - XF16CAM_AUDIO_RING_PACKETS;
-	slot = &g_audio_ring[*cursor % XF16CAM_AUDIO_RING_PACKETS];
-	generation = *cursor + 1;
-	if (slot->generation != generation)
-		return 0;
-	memcpy(pcmu, slot->pcmu, XF16CAM_AUDIO_SAMPLES_PER_PACKET);
-	*timestamp = slot->timestamp;
-	if (slot->generation != generation)
-		return 0;
-	(*cursor)++;
-	return 1;
+	int ready;
+	OS_ThreadSuspendScheduler();
+	ready = xf16cam_ring_read(&g_audio_ring, cursor, pcmu, timestamp);
+	OS_ThreadResumeScheduler();
+	return ready;
 }
 
 uint32_t xf16cam_audio_stack_min_free(void)

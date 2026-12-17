@@ -42,6 +42,7 @@ def play(host, frames, audio):
             request("SETUP", 3, "/track2", transport + "2-3\r\n" + session)
         request("PLAY", 4, headers=session)
         video_frames = audio_packets = 0
+        previous_audio = None
         deadline = time.monotonic() + 10
         while video_frames < frames or (audio and not audio_packets):
             if time.monotonic() > deadline:
@@ -58,6 +59,19 @@ def play(host, frames, audio):
                 if not audio or audio_packets:
                     deadline = time.monotonic() + 10
             elif header[1] == 2 and packet[1] & 127 == 0:
+                if length != 12 + 160:
+                    raise RuntimeError("Expected 20 ms of PCMU per packet")
+                sequence = int.from_bytes(packet[2:4], "big")
+                timestamp = int.from_bytes(packet[4:8], "big")
+                if previous_audio is not None:
+                    prev_seq, prev_time = previous_audio
+                    if (sequence - prev_seq) % (1 << 16) != 1:
+                        raise RuntimeError("Unexpected PCMU sequence number")
+                    # A lagging reader can skip whole packets when the ring fills.
+                    ticks = (timestamp - prev_time) % (1 << 32)
+                    if not 0 < ticks < (1 << 31) or ticks % 160:
+                        raise RuntimeError("Invalid PCMU timestamp advance")
+                previous_audio = sequence, timestamp
                 audio_packets += 1
         # Deliberately close without TEARDOWN to exercise disconnect cleanup.
         return video_frames, audio_packets
