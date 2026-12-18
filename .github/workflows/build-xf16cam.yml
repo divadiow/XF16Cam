@@ -74,6 +74,13 @@ jobs:
           else
             board=(--camera-board ptz --require-absent xf16cam_ov7675_table --require-absent xf16cam_factory_low --require-absent xf16cam_factory_high --require-absent xf16cam_kement_pulse --require-xip xf16cam_ptz_init --require-absent xf16cam_power_hibernate)
           fi
+          for hook in tcpip_input wlan_linkoutput pbuf_alloc wlan_set_ps_mode; do
+            if [[ "$BUILD_VARIANT" == no_ptz* ]]; then
+              board+=(--require-xip "__wrap_$hook")
+            else
+              board+=(--require-absent "__wrap_$hook")
+            fi
+          done
           python3 tools/xf16cam/check_symbol_placement.py \
             --elf project/example/xf16cam/gcc/xf16cam.axf \
             --xip-bin project/example/xf16cam/image/xr872/app_xip.bin \

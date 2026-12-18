@@ -99,3 +99,10 @@ endif
 # project make rules
 include $(PRJ_MAKE_RULES)
 LD_FLAGS += -Wl,--wrap=exception_entry
+
+# Observe calls across SDK object boundaries on fixed A9 builds only.
+ifneq ($(filter -DNO_PTZ,$(PRJ_EXTRA_SYMBOLS)),)
+ifeq ($(filter -DXF16CAM_KEMENT,$(PRJ_EXTRA_SYMBOLS)),)
+LD_FLAGS += -Wl,--wrap=tcpip_input,--wrap=wlan_linkoutput,--wrap=pbuf_alloc,--wrap=wlan_set_ps_mode
+endif
+endif

@@ -18,7 +18,13 @@ def rows(path):
                 raise ValueError(f"{path}:{number}: invalid JSON") from exc
 
 
+NET_COUNTERS = ("ip_downs", "rx_errors", "tx_errors", "pbuf_fail",
+                "accept_errors", "send_errors", "header_errors")
+
+
 def counter(sample, key):
+    if key in NET_COUNTERS:
+        return (sample.get("net_diag") or {}).get(key)
     if key == "disconnects":
         return (sample.get("wifi") or {}).get(key)
     return sample.get(key)
@@ -29,6 +35,7 @@ def summarize(samples):
     counts = Counter()
     failures = Counter()
     max_gap = 0
+    missed = longest = 0
     min_heap = None
     for row in samples:
         now = datetime.fromisoformat(row["utc"])
@@ -39,8 +46,18 @@ def summarize(samples):
         counts["samples"] += 1
         if "error" in row:
             failures[row["error"]] += 1
+        if "ping" in row:
+            counts["ping_unavailable" if row["ping"] is None else
+                   "ping_ok" if row["ping"] else "ping_missed"] += 1
         if "up" not in row:
+            missed += 1
+            longest = max(longest, missed)
+            if "phase" in row:
+                counts["failed_" + row["phase"]] += 1
+                if row.get("ping") is True:
+                    counts["ping_after_status_failure"] += 1
             continue
+        missed = 0
         counts["status_ok"] += 1
         counts["jpeg_checks"] += int(bool(row.get("jpeg")))
         counts["rtsp_checks"] += int(bool(row.get("rtsp_frames")))
@@ -50,7 +67,7 @@ def summarize(samples):
         if previous is not None:
             restart = row["up"] < previous["up"]
             counts["uptime_drops"] += int(restart)
-            for key in ("disconnects", "errors", "audio_errors"):
+            for key in ("disconnects", "errors", "audio_errors", *NET_COUNTERS):
                 before, after = counter(previous, key), counter(row, key)
                 if after is not None and before is not None:
                     counts[key] += after if restart else max(0, after - before)
@@ -60,6 +77,7 @@ def summarize(samples):
     return {
         "start": first_time.isoformat(), "last": last_time.isoformat(),
         "max_gap_s": round(max_gap, 2), "min_heap_bytes": min_heap,
+        "max_consecutive_status_failures": longest,
         "counts": dict(counts), "failures": dict(failures),
     }
 

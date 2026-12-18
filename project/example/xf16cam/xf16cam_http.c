@@ -58,6 +58,13 @@ enum {
 };
 
 static OS_Thread_t g_http_thread;
+#ifdef XF16CAM_NET_DIAG
+/* Single HTTP dispatcher. A stream counts as handled at handoff. */
+static struct {
+	uint32_t accepted, requests, handled, accept_errors, send_errors;
+	uint32_t header_errors, last_done_ms, max_handle_ms;
+} g_http_diag;
+#endif
 /* Requests and scan results are consumed by the same HTTP task and never
  * coexist. Sharing their storage returns 912 bytes to the SRAM heap. */
 static union {
@@ -163,8 +170,12 @@ static int xf16cam_http_send_all(int fd, const void *data, size_t length)
 
 	while (length > 0) {
 		int sent = send(fd, p, length, 0);
-		if (sent <= 0)
+		if (sent <= 0) {
+#ifdef XF16CAM_NET_DIAG
+			++g_http_diag.send_errors;
+#endif
 			return -1;
+		}
 		p += sent;
 		length -= sent;
 	}
@@ -602,6 +613,24 @@ static void xf16cam_http_page(int fd)
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<div id=network class=panel><section class='card wide'><h2>Wi-Fi setup</h2>");
 	xf16cam_http_wifi_stats(fd, dynamic, sizeof(dynamic), 0);
+#ifdef XF16CAM_NET_DIAG
+	XF16CamNetDiag net;
+	xf16cam_net_diag(&net);
+	length = XF16CAM_XIP_FORMAT(dynamic, sizeof(dynamic),
+	         "<div class=grid><b>Power save request</b><span>%s</span>"
+	         "<b>Network down events</b><span>%lu</span>"
+	         "<b>Longest RX gap (ms)</b><span>%lu</span>"
+	         "<b>RX / TX errors</b><span>%lu / %lu</span>"
+	         "<b>Packet allocation failures</b><span>%lu</span>"
+	         "<b>Longest HTTP dispatch (ms)</b><span>%lu</span></div>",
+	         net.ps_mode < 0 ? "Unknown" : net.ps_result ? "Failed" :
+	         net.ps_mode ? "Enabled" : "Disabled",
+	         (unsigned long)net.ip_downs, (unsigned long)net.max_rx_gap_ms,
+	         (unsigned long)net.rx_errors, (unsigned long)net.tx_errors,
+	         (unsigned long)net.pbuf_fail, (unsigned long)g_http_diag.max_handle_ms);
+	if (length > 0 && (size_t)length < sizeof(dynamic))
+		xf16cam_http_send_all(fd, dynamic, length);
+#endif
 	XF16CAM_HTTP_SEND_LITERAL(fd,
 	                  "<p>Tap a scan result, or enter a hidden SSID.</p>"
 	                  "<button type=button id=scanButton onclick=scan()>Scan networks</button> <span id=scan aria-live=polite></span>"
@@ -882,6 +911,32 @@ static void xf16cam_http_system_json(int fd)
 	                  (unsigned long)sram_free_heap_size(),
 	                  (unsigned long)sram_minimum_ever_free_heap_size()));
 	xf16cam_http_wifi_stats(fd, body, sizeof(body), 1);
+#ifdef XF16CAM_NET_DIAG
+	XF16CamNetDiag net;
+	xf16cam_net_diag(&net);
+	xf16cam_http_system_chunk(fd, body, sizeof(body),
+	    XF16CAM_XIP_FORMAT(body, sizeof(body),
+	    "\"net_diag\":{\"associated\":%d,\"has_ip\":%d,\"ip_downs\":%lu,"
+	    "\"ps_mode\":%d,\"ps_result\":%d,\"rx\":%lu,\"tx\":%lu,",
+	    net.associated, net.has_ip, (unsigned long)net.ip_downs,
+	    net.ps_mode, net.ps_result, (unsigned long)net.rx, (unsigned long)net.tx));
+	xf16cam_http_system_chunk(fd, body, sizeof(body),
+	    XF16CAM_XIP_FORMAT(body, sizeof(body),
+	    "\"rx_errors\":%lu,\"tx_errors\":%lu,\"pbuf_fail\":%lu,"
+	    "\"last_rx_ms\":%lu,\"last_tx_ms\":%lu,\"max_rx_gap_ms\":%lu,\"gap_end_ms\":%lu,",
+	    (unsigned long)net.rx_errors, (unsigned long)net.tx_errors,
+	    (unsigned long)net.pbuf_fail, (unsigned long)net.last_rx_ms,
+	    (unsigned long)net.last_tx_ms, (unsigned long)net.max_rx_gap_ms,
+	    (unsigned long)net.gap_end_ms));
+	xf16cam_http_system_chunk(fd, body, sizeof(body),
+	    XF16CAM_XIP_FORMAT(body, sizeof(body),
+	    "\"accepted\":%lu,\"requests\":%lu,\"handled\":%lu,\"accept_errors\":%lu,"
+	    "\"header_errors\":%lu,\"send_errors\":%lu,\"last_done_ms\":%lu,\"max_handle_ms\":%lu},",
+	    (unsigned long)g_http_diag.accepted, (unsigned long)g_http_diag.requests,
+	    (unsigned long)g_http_diag.handled, (unsigned long)g_http_diag.accept_errors,
+	    (unsigned long)g_http_diag.header_errors, (unsigned long)g_http_diag.send_errors,
+	    (unsigned long)g_http_diag.last_done_ms, (unsigned long)g_http_diag.max_handle_ms));
+#endif
 	xf16cam_http_previous(fd, body, sizeof(body), 1);
 
 	xf16cam_http_system_chunk(fd, body, sizeof(body),
@@ -1263,8 +1318,12 @@ static int xf16cam_http_handle(int fd)
 		int count = xf16cam_http_recv_deadline(fd, g_request + received,
 		                                         sizeof(g_request) - 1 - received,
 		                                         request_start, XF16CAM_HTTP_HEADER_MS);
-		if (count <= 0)
+		if (count <= 0) {
+#ifdef XF16CAM_NET_DIAG
+			++g_http_diag.header_errors;
+#endif
 			return 0;
+		}
 		received += count;
 		g_request[received] = '\0';
 		header_end = strstr(g_request, "\r\n\r\n");
@@ -1280,6 +1339,9 @@ static int xf16cam_http_handle(int fd)
 		XF16CAM_HTTP_MESSAGE(fd, "431 Request Header Fields Too Large", "Request headers are too large.");
 		return XF16CAM_HTTP_KEEP_RUNNING;
 	}
+#ifdef XF16CAM_NET_DIAG
+	++g_http_diag.requests;
+#endif
 	body = header_end ? header_end + 4 : g_request + received;
 	if (xf16cam_http_content_length(g_request, header_end, &content_length) != 0) {
 		XF16CAM_HTTP_MESSAGE(fd, "400 Bad Request", "Invalid Content-Length header.");
@@ -1543,11 +1605,26 @@ static void xf16cam_http_task(void *arg)
 	while (1) {
 		int client = accept(server, NULL, NULL);
 		int action;
-		if (client < 0)
+		if (client < 0) {
+#ifdef XF16CAM_NET_DIAG
+			++g_http_diag.accept_errors;
+#endif
 			continue;
+		}
+#ifdef XF16CAM_NET_DIAG
+		uint32_t start = OS_TicksToMSecs(OS_GetTicks());
+		++g_http_diag.accepted;
+#endif
 		setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &((int){XF16CAM_HTTP_TIMEOUT_MS}), sizeof(int));
 		setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &((int){XF16CAM_HTTP_TIMEOUT_MS}), sizeof(int));
 		action = xf16cam_http_handle(client);
+#ifdef XF16CAM_NET_DIAG
+		++g_http_diag.handled;
+		g_http_diag.last_done_ms = OS_TicksToMSecs(OS_GetTicks());
+		uint32_t duration = g_http_diag.last_done_ms - start;
+		if (duration > g_http_diag.max_handle_ms)
+			g_http_diag.max_handle_ms = duration;
+#endif
 		if (action == XF16CAM_HTTP_DETACH_CLIENT)
 			continue;
 		closesocket(client);

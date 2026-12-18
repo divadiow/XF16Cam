@@ -15,6 +15,18 @@ typedef struct {
 	int pending;
 } XF16CamLinkStats;
 
+#if defined(NO_PTZ) && !defined(XF16CAM_KEMENT)
+#define XF16CAM_NET_DIAG 1
+typedef struct {
+	uint32_t rx, tx, rx_errors, tx_errors, pbuf_fail;
+	uint32_t last_rx_ms, last_tx_ms, max_rx_gap_ms, gap_end_ms;
+	uint32_t ip_downs;
+	int associated, has_ip, ps_mode, ps_result;
+} XF16CamNetDiag;
+
+void xf16cam_net_diag(XF16CamNetDiag *out);
+#endif
+
 void xf16cam_net_link_stats(XF16CamLinkStats *stats);
 int xf16cam_net_start(const XF16CamConfig *config);
 XF16CamWifiMode xf16cam_net_mode(void);

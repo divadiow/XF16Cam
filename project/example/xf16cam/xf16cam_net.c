@@ -18,6 +18,78 @@
 
 #define XF16CAM_STA_TIMEOUT_MS  (20000U)
 
+#ifdef XF16CAM_NET_DIAG
+#include "lwip/tcpip.h"
+
+/* RX comes from the Ethernet receive task. Count successful submissions
+ * to lwIP, not radio frames. TX counts handoffs to the WLAN driver. */
+static XF16CamNetDiag g_diag = { .associated = -1, .ps_mode = -1 };
+
+extern err_t __real_tcpip_input(struct pbuf *p, struct netif *nif);
+extern int __real_wlan_linkoutput(struct netif *nif, struct mbuf *m);
+extern struct pbuf *__real_pbuf_alloc(pbuf_layer layer, u16_t length, pbuf_type type);
+extern int __real_wlan_set_ps_mode(struct netif *nif, int mode);
+
+__xip_text
+err_t __wrap_tcpip_input(struct pbuf *p, struct netif *nif)
+{
+	err_t err = __real_tcpip_input(p, nif);
+	if (err != ERR_OK) {
+		++g_diag.rx_errors;
+	} else {
+		uint32_t now = OS_TicksToMSecs(OS_GetTicks());
+		uint32_t gap = now - g_diag.last_rx_ms;
+		if (g_diag.rx && gap > g_diag.max_rx_gap_ms) {
+			g_diag.max_rx_gap_ms = gap;
+			g_diag.gap_end_ms = now;
+		}
+		g_diag.last_rx_ms = now;
+		++g_diag.rx;
+	}
+	return err;
+}
+
+__xip_text
+int __wrap_wlan_linkoutput(struct netif *nif, struct mbuf *m)
+{
+	int ret = __real_wlan_linkoutput(nif, m);
+	if (ret)
+		++g_diag.tx_errors;
+	else {
+		++g_diag.tx;
+		g_diag.last_tx_ms = OS_TicksToMSecs(OS_GetTicks());
+	}
+	return ret;
+}
+
+__xip_text
+struct pbuf *__wrap_pbuf_alloc(pbuf_layer layer, u16_t length, pbuf_type type)
+{
+	struct pbuf *p = __real_pbuf_alloc(layer, length, type);
+	if (!p)
+		__atomic_fetch_add(&g_diag.pbuf_fail, 1, __ATOMIC_RELAXED);
+	return p;
+}
+
+__xip_text
+int __wrap_wlan_set_ps_mode(struct netif *nif, int mode)
+{
+	int ret = __real_wlan_set_ps_mode(nif, mode);
+	g_diag.ps_mode = mode;
+	g_diag.ps_result = ret;
+	return ret;
+}
+
+__xip_text
+void xf16cam_net_diag(XF16CamNetDiag *out)
+{
+	OS_ThreadSuspendScheduler();
+	*out = g_diag;
+	out->has_ip = g_wlan_netif && NETIF_IS_AVAILABLE(g_wlan_netif);
+	OS_ThreadResumeScheduler();
+}
+#endif
+
 static XF16CamWifiMode g_active_mode = XF16CAM_WIFI_AP;
 /* "XF16CAM-" plus six hex digits and the terminator. ethernetif copies this
  * into its own 32-byte buffer, so it can never be truncated on the way. */
@@ -38,7 +110,15 @@ static void xf16cam_net_event(uint32_t event, uint32_t data, void *arg)
 	(void)arg;
 
 	switch (EVENT_SUBTYPE(event)) {
+#ifdef XF16CAM_NET_DIAG
+	case NET_CTRL_MSG_NETWORK_DOWN:
+		++g_diag.ip_downs;
+		return;
+#endif
 	case NET_CTRL_MSG_WLAN_CONNECTED:
+#ifdef XF16CAM_NET_DIAG
+		g_diag.associated = 1;
+#endif
 		associated = 1;
 		if (next.disconnects < 0)
 			next.disconnects = 0;
@@ -51,6 +131,9 @@ static void xf16cam_net_event(uint32_t event, uint32_t data, void *arg)
 		if (!associated)
 			return;
 		associated = 0;
+#ifdef XF16CAM_NET_DIAG
+		g_diag.associated = 0;
+#endif
 		if (next.disconnects < INT_MAX)
 			++next.disconnects;
 		next.pending = 1;

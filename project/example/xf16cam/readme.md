@@ -202,7 +202,7 @@ alone does not tell you whether the camera lost its Wi-Fi connection.
 Run this from the repository root with the camera's IP address.
 
 ```sh
-python tools/xf16cam/soak_wifi.py 192.168.1.105 --hours 24 --web > wifi.jsonl
+python tools/xf16cam/soak_wifi.py 192.168.1.105 --hours 24 --web --ping failure > wifi.jsonl
 ```
 
 The script samples `/api/system` every 30 seconds. The optional `--web`
@@ -210,6 +210,36 @@ checks JPEG markers every five minutes when web mode has no viewers.
 For RTSP mode use `--rtsp` to receive ten video frames and check PCMU audio
 at the same interval. Both options skip busy cameras and leave the selected
 mode alone. Only counts and diagnostics are saved.
+
+The monitor times the TCP handshake (`tcp_ms`), the interval from connection
+to HTTP headers (`headers_ms`) and the full request (`http_ms`). A failed
+sample records the phase reached. `--ping failure` sends one IPv4 echo
+request after a failed status check. `--ping always` also probes after
+successful checks. Omit the option for the least traffic. Probing can
+affect radio sleep behaviour. A ping reply after a timeout proves only
+that the camera answered the later probe.
+
+On a fixed A9 the Network page shows a summary. For more detail, inspect
+`net_diag` in `/api/system` or in the monitor log.
+
+- `associated` reflects station events (−1 until known). `has_ip` requires
+  the interface and link to be up with an IPv4 address. `ip_downs` counts
+  network-down events separately from Wi-Fi disconnections.
+- `ps_mode` is the last power-save request (−1 unknown, 0 active, 1 power
+  save). `ps_result` is the driver's return code, meaningful only after
+  a request. Zero means accepted. Neither field measures time asleep.
+- `rx` and `tx` count successful handoffs to lwIP and the WLAN driver.
+  `rx_errors` and `tx_errors` count rejected handoffs. `pbuf_fail` counts
+  observed packet buffer allocation failures. These counters cannot see
+  every internal driver drop. `last_rx_ms`, `last_tx_ms` and `gap_end_ms`
+  are times since boot. `max_rx_gap_ms` includes quiet periods and only
+  updates when another packet arrives.
+- `accepted`, `requests` and `handled` count accepted sockets, parsed HTTP
+  headers and handler returns respectively. The current status request
+  is still running when sampled. Streams count at handoff. `last_done_ms`
+  and `max_handle_ms` track dispatcher progress and duration, including
+  slow clients. `header_errors` counts early receive failures or closes,
+  and `send_errors` counts failed sends, not distinct clients.
 
 Summarise one or more logs while the test runs or after it finishes.
 
