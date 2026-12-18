@@ -43,30 +43,22 @@ JPEG buffer, so a slow connection can reduce the frame rate for everyone.
 
 ## Kement XR872ET doorbell
 
-On one Kement XR872ET reporting OV ID `76:73`, 0.17.27 delivered browser video at
-320×240 and 640×480. If 0.17.26 detects the sensor but the frame count
-stays at zero, update to 0.17.27 or later for the Kement sync fix.
-**Kement 0.17.36 requires a one-time UART installation** when coming
-from factory firmware or XF16Cam 0.17.35 and earlier. Both `kement` and
-`kement_netlog` now require 4 MiB flash. Check the capacity and save a
-full backup before writing. Flash the complete serial `.img` at address
-zero. Avoid a whole-chip erase to preserve the factory records at the end
-of flash. Settings have moved, so expect to set up Wi-Fi again.
+The Kement build supports video on the XR872ET doorbell with 4 MiB
+of flash. Browser video has been tested at 320×240 and 640×480.
+Audio, SD, battery monitoring and hibernation are disabled.
 
-For subsequent updates use the matching Kement `-ota.img` from the build
-artifact. The web updater checks the layout before erasing the staging
-area. Never use a Kement image on an A9 or PTZ board.
+Back up the entire flash before installation. XF16Cam uses the last two
+sectors for settings and can overwrite the factory device ID even if you
+only write the firmware image. A full erase is optional.
 
-Both factory images select I2C0 on PA19 (SCL) and PA20 (SDA), with PA22
-pulsed high then low before probing. The parallel camera bus uses PA0–PA11.
-We have yet to confirm how the camera supply and doorbell power latch work.
-The build leaves PA23 alone and does not drive the A9 LEDs or read its buttons.
-Audio, SD, battery measurement and hibernation are disabled. Use the web
-console or the serial command **wifi ap** to return to setup mode.
+- **First installation over UART** — write the full `kement` or
+  `kement_netlog` image at address zero.
+- **Web updates** — use the Kement `-ota.img` from the build artifact.
+  Keep power connected until the doorbell restarts.
 
-Check the serial log for the detected sensor and frame size. A working
-web page alone does not confirm video. Test a JPEG and an RTSP stream,
-then reconnect after the camera has been idle.
+The camera uses I²C0 on PA19 (SCL) and PA20 (SDA), PA22 for sensor control
+and PA0–PA11 for parallel video. The build leaves PA23 alone. The camera
+supply and doorbell power latch still need investigation.
 
 ### Kement sensor identification
 
@@ -76,24 +68,22 @@ diagnostic reads only.
 
 On Kement, **Live** shows the OV ID, the PA22 level that worked and
 the active profile. A successful read of `76:73` fits both models.
-From 0.17.35, `/api/system` reports `cam.name` as `OV 76:73`. Read
+`/api/system` reports `cam.name` as `OV 76:73`. Read
 `ov.profile` for the active settings and `ov.path` for the PA22 level.
 
 Both the YXK-T15 marked 7675 and the YXK-T18 marked 7670 reported
 `01/0D` at registers 1E and 3A after reset. The T15 responded with PA22
 low and the T18 needed the high retry. Neither observation identifies
-the chip. From 0.17.31 **Live** shows the raw 1E/3A/3D values instead
-of guessing a model. Choose a profile by the picture it produces.
+the chip. **Live** shows the raw reset values for 1E/3A/3D when available.
 
-Both modules use the same OV driver. From 0.17.33 the Live page names
-the profiles by use. Existing selections and API values still work.
+Both modules use the same OV driver. Choose a profile based on the scene.
 
-| Live profile | Previous name | When to use it |
-| --- | --- | --- |
-| Standard | OV7670 | Start here for dim scenes. The slower frame rate can show more shadow detail. |
-| Fast | OV7670 Fast | Try this for motion and everyday use. Both tested modules delivered usable video. |
-| Tuned | OV7675 | Alternative exposure and colour tuning. It can look sharper in good light but lose shadow detail. |
-| Factory | — | Compare the factory video settings for the detected PA22 level. |
+| Profile | When to use it |
+| --- | --- |
+| Standard | Dim scenes where shadow detail matters more than frame rate. |
+| Fast | Motion and everyday use. Both tested modules delivered usable video. |
+| Tuned | Good lighting. It can look sharper but lose shadow detail. |
+| Factory | Compare the factory video settings for the detected PA22 level. |
 
 If the picture is upside down, choose **Rotate 180 degrees** on Live.
 This saves the setting for MJPEG and RTSP and reboots the doorbell.
@@ -116,15 +106,14 @@ high sequence still needs testing on the T18. If video is black, select
 **Standard** on Live.
 
 To change profiles over HTTP, POST `profile=std`, `fast`, `tuned` or
-`factory` to `/api/ov-profile`. The older values `ov7670` and `ov7675`
-still select Standard and Tuned. A change reboots the doorbell.
+`factory` to `/api/ov-profile`. A change reboots the doorbell.
 
 If no sensor matches, changing profiles cannot bypass detection. Collect
-the SCCB lines from UART or the network log. From 0.17.29, Kement
+the SCCB lines from UART or the network log. Kement
 restarts I²C after a failed scan and retries just the OV pair with PA22
 high, as the factory firmware does. The line after **retry OV with PA22
 high** shows the second result. XF16Cam still requires a successful
-76:73 match before loading either profile. Only interpret a byte
+76:73 match before loading an OV profile. Only interpret a byte
 when its corresponding read_ok flag is 1. The checks read OV PID/VER at
 address 0x21, registers 0A/0B, GC registers F0/F1 at the same address,
 and BG registers 00/01 at 0x52. The factory BG path accepts 03:23 or 03:28.
@@ -219,7 +208,7 @@ per-sensor resolution support.
 ## Investigating a restart
 
 Check **System** or `GET /api/system` before cycling power. The boot reason
-describes the current boot. From 0.17.25, `previous` contains the last valid
+describes the current boot. `previous` contains the last valid
 SRAM record from a warm reset, or `null` if unavailable. Retention on A9
 hardware is still under test. No diagnostic data is written to flash.
 

@@ -60,7 +60,7 @@ def main():
 			parser.error("use --variant or --config, not both")
 		args.config = args.image_dir / ("kement_auto_cal.cfg" if kement else "image_auto_cal.cfg")
 		if kement:
-			args.flash_size, args.reserved_tail = "4M", "72K"
+			args.flash_size, args.reserved_tail = "4M", "8K"
 	elif not args.config or args.ota_output:
 		parser.error("--variant is required for packaging, otherwise specify --config")
 

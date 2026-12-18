@@ -76,9 +76,9 @@ extern "C" {
 
 #define XF16CAM_CONFIG_FLASH             0
 #ifdef XF16CAM_KEMENT
-/* Leave the final 64 KiB containing factory records untouched. */
-#define XF16CAM_CONFIG_ADDR              (4024 * 1024)
-#define PRJCONF_SYSINFO_ADDR             (4028 * 1024)
+/* The last two sectors belong to XF16Cam and the SDK. */
+#define XF16CAM_CONFIG_ADDR              (4088 * 1024)
+#define PRJCONF_SYSINFO_ADDR             (4092 * 1024)
 #else
 #define XF16CAM_CONFIG_ADDR              (1016 * 1024)
 #endif

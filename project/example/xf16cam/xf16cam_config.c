@@ -69,6 +69,36 @@ static int xf16cam_config_storage_valid(const XF16CamConfig *config)
 	return config->checksum == xf16cam_config_checksum(config);
 }
 
+#ifdef XF16CAM_KEMENT
+/* Move a valid early Kement configuration only when the new sector has
+ * no valid record. Never interpret vendor data as XF16Cam settings. */
+__xip_text
+static int xf16cam_kement_import_config(XF16CamConfig *config)
+{
+	fdcm_handle_t *old = fdcm_open(XF16CAM_CONFIG_FLASH, 4024 * 1024, XF16CAM_CONFIG_SIZE);
+	XF16CamConfig check;
+	int valid;
+
+	if (!old)
+		return 0;
+	valid = fdcm_read(old, config, sizeof(*config)) == sizeof(*config) &&
+	        xf16cam_config_storage_valid(config) && config->schema == XF16CAM_CONFIG_SCHEMA &&
+	        config->resolution <= XF16CAM_RESOLUTION_VGA;
+	if (valid) {
+		if (fdcm_write(g_config_store, config, sizeof(*config)) == sizeof(*config) &&
+		    fdcm_read(g_config_store, &check, sizeof(check)) == sizeof(check) &&
+		    !memcmp(config, &check, sizeof(check))) {
+			if (fdcm_erase(old) != 0)
+				printf("xf16cam config: old settings sector erase failed\n");
+		} else {
+			printf("xf16cam config: settings copy failed, retaining original\n");
+		}
+	}
+	fdcm_close(old);
+	return valid;
+}
+#endif
+
 __xip_text
 int xf16cam_config_init(void)
 {
@@ -94,8 +124,13 @@ int xf16cam_config_init(void)
 		return -1;
 	}
 
-	if (fdcm_read(g_config_store, config, sizeof(*config)) != sizeof(*config) ||
-	    !xf16cam_config_storage_valid(config) ||
+	int loaded = fdcm_read(g_config_store, config, sizeof(*config)) == sizeof(*config) &&
+	             xf16cam_config_storage_valid(config);
+#ifdef XF16CAM_KEMENT
+	if (!loaded)
+		loaded = xf16cam_kement_import_config(config);
+#endif
+	if (!loaded ||
 	    (config->schema != XF16CAM_CONFIG_SCHEMA_LEGACY &&
 	     config->schema != XF16CAM_CONFIG_SCHEMA) ||
 	    (config->schema == XF16CAM_CONFIG_SCHEMA &&

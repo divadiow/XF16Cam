@@ -224,7 +224,7 @@ router log for the same UTC times.
 The API returns `wifi: null` in setup AP mode or without a radio reading.
 A null disconnect count means event tracking is unavailable.
 
-From 0.17.21, `wifi.last_reason` is the numeric reason reported by the
+`wifi.last_reason` is the numeric reason reported by the
 Wi-Fi driver at the last disconnect. A missing or zero reason appears as
 `null`. An AP and a station can both initiate a disconnect, so compare the
 code with the router log. `wifi.rejoin_ms` measures the interval between
@@ -272,11 +272,11 @@ python3 tools/xf16cam/check_image_budget.py --variant kement \
   --image-dir project/example/xf16cam/image/xr872 --ota-output kement-ota.img
 ```
 
-## Kement 4 MiB flash layout (0.17.36 onwards)
+## Kement 4 MiB flash layout
 
-Kement uses compressed OTA with one running image. A UART installation
-updates the bootloader header when migrating from the old 1 MiB layout.
-The new updater strips the eight-byte `KEM4XZ01` marker before staging
+Kement uses compressed OTA with one running image. The full UART image
+sets the partition offsets in the bootloader header.
+The web updater strips the eight-byte `KEM4XZ01` marker before staging
 the SDK package. The raw `xr_system_img_xz.img` lacks that marker and
 must never be uploaded to a doorbell. The marker identifies a layout
 and provides no authentication.
@@ -290,10 +290,14 @@ and provides no authentication.
 | 1532–1536 | Guard space |
 | 1536–1540 | OTA metadata |
 | 1540–2564 | Compressed OTA staging |
-| 2564–4024 | Unallocated |
-| 4024–4028 | XF16Cam settings |
-| 4028–4032 | SDK system information |
-| 4032–4096 | Reserved for existing factory records |
+| 2564–4088 | Unallocated (1,524 KiB) |
+| 4088–4092 | XF16Cam settings |
+| 4092–4096 | SDK system information |
+
+The settings sectors can contain erased bytes or vendor records at first
+boot. FDCM rewrites an incompatible sector on the first save. Unallocated
+flash may still contain factory data. Erase it before allocating it to
+another feature.
 
 ## A9 and PTZ 1 MiB flash layout
 
