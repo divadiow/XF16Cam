@@ -40,7 +40,6 @@
  * the 2 KiB and read the System tab's spare-stack figure before trimming. */
 #define XF16CAM_BOARD_STACK_SIZE     (2*1024)
 #define XF16CAM_BOARD_WDG_STACK_SIZE (512)
-#define XF16CAM_CAPTURE_STALL_MS     (30U * 1000U)
 #ifndef NO_PTZ
 #define XF16CAM_CDS_CHANNEL           ADC_CHANNEL_5
 #define XF16CAM_CDS_SAMPLES           (10U)
@@ -206,22 +205,16 @@ static void xf16cam_board_task(void *arg)
 		xf16cam_diag_note(DIAG_BOARD, OS_TicksToMSecs(OS_GetTicks()));
 		xf16cam_log_poll();	/* one UDP datagram of console output, if any */
 
-		// if (OS_TicksToMSecs(OS_GetTicks()) > 2U * 60U * 60U * 1000U) {
-		// 	printf("xf16cam board: rebooting after 6 hours uptime\n");
-		// 	xf16cam_board_reboot();
-		// }
-
-		// Fallback recovery if capture stalls before the 2-hour mark.
-		// Only sessions that hold the camera count: last_frame_ms is
-		// re-stamped when the camera is acquired, so a client that is
-		// connected but not yet playing cannot trip this.
+		/* The first camera user stamps the deadline, even at tick zero.
+		 * Sample the frame first, then confirm a suspected stall against
+		 * the live session before requesting a reboot. */
 		if (xf16cam_media_capturing() > 0) {
+			const XF16CamMediaInfo *media = xf16cam_media_info();
+			uint32_t last = media->last_frame_ms;
 			uint32_t now = OS_TicksToMSecs(OS_GetTicks());
-			uint32_t last = xf16cam_media_info()->last_frame_ms;
 
-			if (last == 0)
-				last = now;
-			if (now - last >= XF16CAM_CAPTURE_STALL_MS) {
+			if (xf16cam_capture_stalled(now, last) &&
+			    xf16cam_media_capturing() > 0 && media->last_frame_ms == last) {
 				printf("xf16cam board: no camera frames for %lus with clients connected; rebooting\n",
 				       (unsigned long)((now - last) / 1000U));
 				xf16cam_board_reboot();

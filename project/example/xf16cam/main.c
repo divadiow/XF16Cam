@@ -87,7 +87,7 @@ static CAMERA_Mgmt mem_mgmt;
 static OS_Mutex_t g_camera_lock;
 static int g_camera_lock_ready;
 static int g_camera_initialized;
-static volatile uint32_t g_camera_users;	/* read by the board task */
+static _Atomic uint32_t g_camera_users;	/* read by the board task */
 /* The capture arena holds a single JPEG buffer; serialize capture-through-send
  * so a second client can't overwrite it while another client is still reading it. */
 static OS_Mutex_t g_capture_lock;

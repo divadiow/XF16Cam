@@ -17,6 +17,10 @@ trap 'rm -rf "$out"' EXIT
     -fsanitize=address,undefined -fno-sanitize-recover=all \
     -I"$app" tests/xf16cam/test_diag.c -o "$out/test_diag"
 "$out/test_diag"
+"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O1 -g -fno-omit-frame-pointer \
+    -fsanitize=address,undefined -fno-sanitize-recover=all \
+    -I"$app" tests/xf16cam/test_capture_stall.c -o "$out/test_capture_stall"
+"$out/test_capture_stall"
 # The XR872 ioctl ABI passes a pointer in a 32-bit argument. The host
 # stub checks commands only and never dereferences that argument.
 for board in a9 kement; do
