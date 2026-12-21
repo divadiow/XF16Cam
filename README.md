@@ -6,8 +6,7 @@ XF16Cam is experimental firmware for the **1 MiB XF16 A9**. It streams
 the hardware JPEG encoder's output over HTTP or RTSP, with PCMU audio
 from the onboard microphone. No PSRAM, SD card or cloud service is required.
 
-The fixed A9 is the reference board. Watchdog resets during extended
-streaming are still under investigation.
+The fixed A9 is the reference board.
 
 [Identify your board](#is-this-your-a9) · [Choose a build](#which-build-do-i-need) · [Flash an A9](docs/flashing.md) · [Kement camera](docs/kement.md)
 
@@ -52,8 +51,8 @@ Select the run for the branch and commit you want. Artifacts expire after 14 day
 | J11 with motors, 1 MiB | `ptz` | `ptz_netlog` |
 | [Kement XR872ET, 4 MiB (video experiment)](docs/kement.md) | `kement` | `kement_netlog` |
 
-**Never flash a PTZ image on a fixed A9.** The J11 motor pins overlap the
-A9 flash pins. The updater cannot distinguish these two boards.
+For the fixed A9, use `no_ptz` or `no_ptz_netlog`. The J11 uses the A9's
+flash pins for motor control, and the updater can't tell the boards apart.
 
 Each download includes a full `.img` for UART and a compressed `-ota.img`
 for the web updater. Choose a `_netlog` build only when you need the console
@@ -61,13 +60,10 @@ log over the network. It broadcasts on UDP port 5514 and serves `/api/log`.
 
 ## A9 setup
 
-**Use a trusted network.** Anyone who can reach the camera can watch the
-stream, change settings and install firmware. The setup network is open.
-
 [Back up the A9 and flash the full image over UART](docs/flashing.md).
 On the pictured board, the micro-USB data contacts carry UART signals.
 
-The setup AP is `XF16CAM`. Open [192.168.4.1](http://192.168.4.1/) to
+The open setup AP is `XF16CAM`. Open [192.168.4.1](http://192.168.4.1/) to
 configure Wi-Fi. RTSP is the default. Select **Browser video** on the
 Live tab for MJPEG.
 
