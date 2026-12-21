@@ -1,10 +1,10 @@
-# Flashing and first start
+# Flashing the fixed A9
 
 [Project overview](../README.md) · [Hardware guide](hardware.md) ·
 [Developer notes](../project/example/xf16cam/readme.md)
 
-Flashing replaces the original 1 MiB image. Read this page once before applying
-power; a backup and a verified hardware identity make recovery much easier.
+This guide covers the **1 MiB XF16 A9**. For the 4 MiB XR872ET doorbell,
+use the [Kement guide](kement.md). Back up the original flash before writing.
 
 ## 1. Confirm the target
 
@@ -12,7 +12,7 @@ Only continue when the board matches the photographs in the
 [hardware guide](hardware.md) and the main device is marked `XF16`. Beken, Taixin,
 XR872AT, or other A9 variants are incompatible.
 
-XF16Cam uses a 1 MiB (8 Mbit) flash layout. Cameras with other flash capacities
+The A9 build uses a 1 MiB (8 Mbit) flash layout. Cameras with other flash capacities
 have been observed, but they should not be assumed to use this exact layout.
 Keep a verified factory dump if at all possible. Community experiments found
 that in-circuit SPI clips sometimes reported changing IDs such as `13 13`,
@@ -33,11 +33,7 @@ Each artifact contains two images. Check the board name before every update.
 Do not upload the complete serial image through the web updater. Do not write
 the compressed OTA file at flash offset zero.
 
-Until tagged releases are available, select a successful run from the
-[XF16Cam build workflow](https://github.com/divadiow/XF16Cam/actions/workflows/build-xf16cam.yml)
-and download its `xf16cam-no_ptz-xr872-...` artifact. GitHub may require sign-in and
-retains these artifacts for 14 days. `SHA256SUMS` in the artifact lets you check
-that the download is intact.
+The Actions artifact includes `SHA256SUMS` for both images.
 
 ## 3. UART connection
 
@@ -75,33 +71,17 @@ the camera receives a suitable regulated 5 V supply.
 
 ## 4. Back up and write with Easy Flasher
 
-Download [BK7231 GUI Flash Tool](https://github.com/openshwprojects/BK7231GUIFlashTool/releases/latest)
-(Easy Flasher) v318 or newer and extract it. This version supports the
-`XR872`/XF16 BootROM directly.
+Use [Easy Flasher](https://github.com/openshwprojects/BK7231GUIFlashTool/releases/latest)
+v318 or newer in `XR872` mode at 115200 baud. Select the local full image.
+**Download latest from Web** fetches firmware from a different project.
 
-For the first installation:
-
-1. Extract the XF16Cam workflow artifact and identify the complete
-   `xf16cam-no_ptz-xr872-v<version>.img` file. Do not use the `-ota.img` file.
-2. Close every terminal using the camera's port. In Easy Flasher, select
-   platform `XR872`, the camera's COM port, and 115200 baud.
-3. Drag the complete `.img` onto the Easy Flasher window. Alternatively, enable
-   **Show advanced options** and use the `...` file button. Do not select
-   **Download latest from Web**; that retrieves firmware from a different
-   project, not XF16Cam.
-4. Select **Firmware backup (read) only** twice. Easy Flasher reads the complete
-   capacity reported by the flash and saves each dump under `backups/`. On the
-   supported target, each dump must be exactly 1,048,576 bytes. Compare their
-   SHA-256 hashes and keep a verified copy somewhere outside this checkout.
-5. With the complete XF16Cam image still selected, choose **Backup and flash
-   new firmware**. Keep power connected until the operation completes.
-6. Remove any recovery straps and reboot the camera normally.
-
-Easy Flasher handles the flash address, reads the JEDEC ID, detects the flash
-capacity, validates the XR image structure, and writes the complete `.img` from
-offset zero. No manual address or length is needed. If the detected capacity is
-not 1 MiB, preserve the full backup and confirm the board variant before
-writing this 1 MiB-layout firmware.
+1. Run **Firmware backup (read) only** twice. On the original A9, each
+   dump should be 1,048,576 bytes. Compare SHA-256 hashes and keep the
+   verified factory dump outside the checkout.
+2. Confirm the flash ID and capacity before writing. Select **Backup and
+   flash new firmware** with the full `no_ptz` image at offset zero.
+3. Keep power connected through the write. Boot normally with the
+   recovery straps released.
 
 On a normally booting factory application or XF16Cam, Easy Flasher first sends
 the application-level `upgrade` command and then synchronises with the XR
@@ -139,21 +119,11 @@ With no saved configuration, XF16Cam starts:
 - Camera address: `192.168.4.1/24`
 - One DHCP lease: `192.168.4.100`
 - Default media mode: RTSP
-- Default video resolution: 320 × 240
+- Default video resolution: 320 × 240 (240 × 320 on SP0828)
 
-Join `XF16CAM` and open `http://192.168.4.1/`. Windows or a phone may warn that
-the network has no Internet; remain connected. Use the Network page to scan,
-select an SSID, enter its password, and save. The camera reboots and joins that
-network. If it cannot connect within about 20 seconds, it returns to the setup
-AP.
-
-The console remains available in either AP or STA mode. To watch in a browser,
-select **Browser video** on the Live page; changing between Browser and RTSP
-persists the choice and reboots. For RTSP use:
-
-```text
-rtsp://<camera-ip>:8554/stream
-```
+Configure station mode at [192.168.4.1](http://192.168.4.1/). If association
+fails, the camera falls back to the setup AP after about 20 seconds.
+See [stream formats and clients](streaming.md).
 
 ## Serial recovery commands
 
@@ -176,33 +146,11 @@ setup AP.
 
 ## Web OTA
 
-Once XF16Cam is running:
-
-1. Download the matching `-ota.img` file.
-2. Open **System → Firmware update** in the web console.
-3. Choose the OTA image, keep USB power connected, and select **Install update**.
-4. Wait for verification and reboot, then reload the page at the same AP or STA
-   address.
+Upload the matching `-ota.img` under **System → Firmware update**.
+Maintain power through verification, decompression and reboot.
 
 The upload is streamed into a 372 KiB staging partition and is not selected for
 boot until the SDK image structure and MD5 check pass. A bad or interrupted
 upload normally leaves the current firmware bootable. OTA is not signed or
 encrypted, and the web endpoint has no authentication; use it only on a trusted
 network.
-
-## Troubleshooting
-
-- **No serial text:** confirm 115200 8N1, common ground, crossed TX/RX, and that
-  the adapter uses 3.3 V logic. Check the opposite micro-USB data contact if the
-  board revision routes the pair differently.
-- **Easy Flasher cannot synchronise:** close the terminal, reboot normally, and
-  let Easy Flasher send `upgrade` again. If the application is alive, issuing
-  `upgrade` in the console first is a useful diagnostic. If it is not alive,
-  use the PB02/PB03 hardware-bootstrap sequence above. Use an off-board SPI
-  restore only if UART bootstrap also fails.
-- **No `XF16CAM` AP:** hold PA20 for 3 seconds. If boot never reaches the XF16Cam
-  version line, capture the UART log and use serial/SPI recovery.
-- **No camera sensor:** this should not block management services. The web page
-  should report that no supported sensor was detected.
-- **OTA rejected:** verify that the filename ends in `-ota.img`, that it came
-  from the same target workflow, and that the upload was not interrupted.

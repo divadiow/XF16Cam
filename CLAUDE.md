@@ -8,51 +8,25 @@ A fork of the **XRADIO Skylark SDK** (vendor C SDK for XR872/XR808 Cortex-M4
 Wi-Fi SoCs) carrying one application: **XF16Cam**, network-camera firmware for
 the 1 MiB-flash XR872ET/XF16 A9 camera board.
 
-Everything XF16Cam-specific lives in `project/example/xf16cam/`. The rest of the
+The main application lives in `project/example/xf16cam/`. The surrounding
 tree (`src/`, `include/`, `lib/`, `project/common/`, `chip.mk`, `gcc.mk`,
 `config.mk`) is vendor SDK with its original BSD notices — **keep camera
 behavior inside `project/example/xf16cam/` wherever possible** rather than
 patching the SDK.
 
-`project/example/xf16cam/readme.md` is the project guide (sensor list and
-validation status, pin map, flash layout, power/battery plan). Read it before
-touching sensors, GPIO, or the flash budget — but **it lags the code**: it was
-last updated at `aaa71ca` and still describes single-client RTSP, with no
-mention of automatic day/night switching, PTZ control, or capture-stall
-recovery. Trust the source over the readme, and update the readme when you
-change behavior it documents.
-
-`FEATURES.md` at the repo root is a code-derived table of every UI, API, and
-automatic behavior — useful as an index before changing the HTTP surface.
+`project/example/xf16cam/readme.md` covers builds, testing and flash layouts.
+Read it and `docs/hardware.md` before touching sensors, GPIO or the flash
+budget. Check behaviour against the source and keep the guides current.
+`FEATURES.md` lists HTTP routes and board support.
 
 ## Build
 
-The only supported toolchain is **Arm GNU Toolchain 8-2019-q3**. There is no
-lint step and no test runner beyond one host-compiled unit test.
+CI uses **Arm GNU Toolchain 8-2019-q3**. See the developer notes for
+the Linux commands and the variant flags. On Windows with Docker, run
+`buildXF16Cam.bat no_ptz` for a fixed A9. This replaces `dist/`.
 
-Windows (Docker, produces `dist/`):
-
-```bat
-buildXF16Cam.bat ptz      REM or: no_ptz, ptz_netlog, no_ptz_netlog
-```
-
-Linux/CI-equivalent, with `arm-none-eabi-gcc` on `PATH`:
-
-```sh
-printf '%s\n' '__CONFIG_CHIP_TYPE ?= xr872' '__CONFIG_HOSC_TYPE ?= 40' > .config
-chmod +x tools/mkimage
-make -C project/example/xf16cam/gcc \
-  CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" \
-  PRJ_EXTRA_SYMBOLS="" image      # add -DNO_PTZ for the fixed-camera board
-make -C project/example/xf16cam/gcc \
-  CC_DIR="$(dirname "$(command -v arm-none-eabi-gcc)")" \
-  PRJ_EXTRA_SYMBOLS="" image_xz
-```
-
-`.config` is generated (`configure.sh` interactively, or the `printf` above) and
-is not committed. Outputs land in `project/example/xf16cam/image/xr872/`:
-`xr_system.img` (serial flashing) and `xr_system_img_xz.img` (web OTA). Never
-upload the full serial image through the web updater.
+For UART use `xr_system.img`. For web OTA use the packaged `-ota.img`
+for that board. Kement requires a layout marker absent from the raw SDK image.
 
 `make clean` / `make image` from `project/example/xf16cam/gcc`. Build knobs that
 matter live in `gcc/localconfig.mk` (XIP on, JPEG on, PSRAM off, OTA policy) and
@@ -79,24 +53,20 @@ tree can be updated without losing anything:
   image built that way (v0.17.17) could no longer install updates and had to
   be serial-flashed. CI requires `flashc_suspend`, the hook that exists only
   when that code is compiled, in SRAM on both variants so this is not repeated. The hibernate route, button and function are still
-  `#ifdef NO_PTZ`; that part costs nothing and is purely about not exposing a
-  control the board cannot honour.
+  limited to the fixed A9 (`NO_PTZ` without `XF16CAM_KEMENT`).
 
 ### Test
 
-One host test, run before the firmware build in both CI and the Dockerfile:
-
-```sh
-cc -std=c11 -Wall -Wextra -Werror -Iinclude -Iproject/example/xf16cam \
-  tests/xf16cam/test_rtsp_parser.c project/example/xf16cam/xf16cam_rtsp_parser.c \
-  -o /tmp/xf16cam-rtsp-parser-test && /tmp/xf16cam-rtsp-parser-test
-```
+Run `bash tests/xf16cam/run_host_tests.sh` for the host suite with ASan and UBSan.
 
 The RTSP request parser is deliberately factored out of `main.c` into
 `xf16cam_rtsp_parser.c` so it can be compiled and tested on the host. Keep new
 pure-logic code testable the same way.
 
 ### Gates CI enforces (run these locally before claiming a change fits)
+
+This example is for the fixed A9. Use the matching variant and placement
+checks from `.github/workflows/build-xf16cam.yml` for other boards.
 
 ```sh
 python3 tools/xf16cam/check_symbol_placement.py \
@@ -106,7 +76,7 @@ python3 tools/xf16cam/check_symbol_placement.py \
   --require-absent dns_table --require-absent igmp_group_list
 
 python3 tools/xf16cam/check_image_budget.py \
-  --config project/example/xf16cam/image/xr872/image_auto_cal.cfg \
+  --variant no_ptz \
   --image-dir project/example/xf16cam/image/xr872
 ```
 
@@ -118,8 +88,8 @@ The absent sentinels prove the lwIP link-out still takes effect after an SDK
 update. `flashc_suspend`, the flash controller's PM hook, must be in SRAM on
 both variants: power management cannot be compiled out (see Build).
 
-CI builds `ptz`, `no_ptz` and `ptz_netlog`; a change must compile under all
-of them. `-DXF16CAM_NETLOG` (the `_netlog` suffix) compiles in the console
+CI builds `no_ptz`, `ptz`, `kement` and their three logging variants.
+A change must compile under all six. `-DXF16CAM_NETLOG` (the `_netlog` suffix) compiles in the console
 mirror: `xf16cam_log.c` installs its own libc stdout writer, so every
 `printf` in the system still reaches the UART and is also kept in a 2 KiB
 RAM ring that the board task broadcasts over UDP port 5514 and `GET /api/log`
