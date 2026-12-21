@@ -113,10 +113,10 @@ A reading of -45 dBm is stronger than -75 dBm. Disconnects count lost
 associations since boot, excluding failed attempts to join. An HTTP timeout
 alone does not tell you whether the camera lost its Wi-Fi connection.
 
-Run this from the repository root with the camera's IP address.
+Set `CAMERA_IP` to the camera's LAN address and run from the repository root.
 
 ```sh
-python tools/xf16cam/soak_wifi.py 192.168.1.105 --hours 24 --web --ping failure > wifi.jsonl
+python3 tools/xf16cam/soak_wifi.py "$CAMERA_IP" --hours 24 --web --ping failure > wifi.jsonl
 ```
 
 The script samples `/api/system` every 30 seconds. The optional `--web`
